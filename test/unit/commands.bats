@@ -142,3 +142,11 @@ teardown() { teardown_secret_env; }
   [ "$status" -eq 64 ]
   [[ "$output" == *"usage: secret-rotate"* ]]
 }
+
+@test "secret: looks up by login name even when USER holds something else" {
+  printf 'API_KEY\ts3cr3t\n' > "$SECRET_STORE"
+  export STUB_REQUIRE_ACCOUNT="$(id -un)"
+  USER=someone@example.com run secret API_KEY
+  [ "$status" -eq 0 ]
+  [ "$output" = "s3cr3t" ]
+}

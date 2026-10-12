@@ -21,6 +21,11 @@ get_field() {
   done
 }
 
+# STUB_REQUIRE_ACCOUNT: refuse a lookup under any other -a, as a real keychain item would.
+if [ -n "${STUB_REQUIRE_ACCOUNT:-}" ] && [ "$(get_field -a "$@")" != "$STUB_REQUIRE_ACCOUNT" ]; then
+  case "$cmd" in find-generic-password|delete-generic-password) exit 44 ;; esac
+fi
+
 case "$cmd" in
   add-generic-password)
     svc="$(get_field -s "$@")"
