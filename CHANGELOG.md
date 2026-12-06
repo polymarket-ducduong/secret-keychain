@@ -13,6 +13,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `permissionDecision: "ask"` with the reason, which still never blocks every call.
   `BYPASS_SECRET_GATE*` behave as before.
 - Every command now reads and writes under the login name (`id -un`), not `$USER`. A process can inherit a different `USER` - a restored Claude session had it set to the account email - so `secret` missed items stored under the login name, and `secret-add`, `secret-add-file`, `secret-paste`, `secret-load`, `secret-rename`, `secret-rm` and `secret-rotate` wrote or deleted under whichever value `USER` held. One shell could then store a secret that another could not read.
+  Upgrading: an item already stored under another account (for example the email) is still listed but no longer readable or removable through these commands. Find it with `security find-generic-password -s NAME ai.keychain` (the `acct` line names the account), then copy it across with `security add-generic-password -U -a "$(id -un)" -s NAME -w "$(security find-generic-password -s NAME -w ai.keychain)" ai.keychain` and delete the old item with `security delete-generic-password -a OLD_ACCOUNT -s NAME ai.keychain`.
 - Locked or unreadable keychains now report a read failure instead of a missing secret, and refuse writes that depend on a lookup.
 
 ## [0.6.0] - 2026-11-19
