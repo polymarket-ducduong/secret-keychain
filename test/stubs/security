@@ -21,6 +21,15 @@ get_field() {
   done
 }
 
+# STUB_REQUIRE_ACCOUNT: refuse a lookup under any other -a, as a real keychain item would,
+# and fail a write under any other -a so a writer that drifts off the account is caught.
+if [ -n "${STUB_REQUIRE_ACCOUNT:-}" ] && [ "$(get_field -a "$@")" != "$STUB_REQUIRE_ACCOUNT" ]; then
+  case "$cmd" in
+    find-generic-password|delete-generic-password) exit 44 ;;
+    add-generic-password) echo "security stub: write under the wrong account" >&2; exit 1 ;;
+  esac
+fi
+
 case "$cmd" in
   add-generic-password)
     svc="$(get_field -s "$@")"
@@ -30,9 +39,10 @@ case "$cmd" in
     printf '%s\t%s\n' "$svc" "$val" >> "$store"
     ;;
   find-generic-password)
+    [ "${SECURITY_STUB_UNREADABLE:-0}" != "1" ] || exit 36
     svc="$(get_field -s "$@")"
     line="$(grep "^${svc}	" "$store" 2>/dev/null || true)"
-    [ -n "$line" ] || exit 1
+    [ -n "$line" ] || exit 44
     printf '%s\n' "${line#*	}"
     ;;
   delete-generic-password)

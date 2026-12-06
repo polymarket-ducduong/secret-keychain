@@ -42,6 +42,16 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# grep exits 1 on no match and 2 on an error. An error must not read as "no match",
+# which would allow the call, so anything above 1 becomes an ask.
+matches() {
+  local text="$1" rc=0
+  shift
+  printf '%s\n' "$text" | grep -q "$@" 2>/dev/null || rc=$?
+  [ "$rc" -le 1 ] || ask "grep failed with exit $rc"
+  return "$rc"
+}
+
 command -v jq >/dev/null 2>&1 || ask "jq is not on PATH - brew install jq"
 input="$(cat)"
 printf '%s' "$input" | jq -e 'type == "object"' >/dev/null 2>&1 || ask "its input is not a JSON object"
@@ -51,7 +61,29 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 # 1. Block secret mutations and the cache-duration control - storing, removing,
 #    upgrading, and changing the autolock window are the human's job. Letting an
 #    agent extend the cache (secret-config) widens its own future blast radius.
-if echo "$cmd" | grep -qE '(^|[;&|[:space:]])secret-(add|paste|rm|rename|load|rotate|upgrade|config)([[:space:]]|$)'; then
+#    A bare name matches anywhere it starts a word. A path to one (.../bin/secret-rm)
+#    matches anywhere too, so env, sudo, bash, xargs or VAR=1 in front cannot hide it -
+#    unless the whole command is one read-only verb on one line with nothing chained,
+#    so reading a command's source by path still works.
+names='secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
+# A trailing backslash continues the command on the next line, so it ends a name too.
+end='([[:space:];&|<>)`"'"'"'\\]|$)'
+# = starts a word too: git -c core.pager=NAME and rg --pre=NAME run NAME.
+bare='(^|[;&|[:space:](`"'"'"'\\=])'"$names$end"
+# Only verbs that never run a program named in their arguments - git (-c core.pager),
+#    rg (--pre), less and bat (pagers) can, so they are not readers.
+readers='^[[:space:]]*(cat|head|tail|grep|ls|wc|file|stat|diff|shellcheck)([[:space:]]|$)'
+human_only=0
+# macOS file names are case-insensitive, so SECRET-RM runs the same tool.
+if matches "$cmd" -iE -e "$bare"; then
+  human_only=1
+elif matches "$cmd" -iE "/$names$end"; then
+  # grep reads line by line, so a newline is a chain too.
+  if [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E '[;&|`<>]|\$\('; then
+    human_only=1
+  fi
+fi
+if [ "$human_only" -eq 1 ]; then
   echo '{"decision":"block","reason":"secret-add / secret-paste / secret-rm / secret-rename / secret-load / secret-rotate / secret-upgrade / secret-config are human-only. The agent may only read secrets via $(secret NAME) or list names with secret-list. secret-config (cache duration) is human-only because longer caches widen the agent blast radius. Ask the user to make the change."}'
   exit 2
 fi
@@ -90,7 +122,7 @@ patterns="$patterns|https?://[A-Za-z0-9._~%+-]+:[A-Za-z0-9._~%!()*+,;=-]{6,}@"
 patterns="$patterns|(^|[[:space:]])-u[[:space:]]+[^[:space:]]+:[^[:space:]]"
 patterns="$patterns|(^|[[:space:]])--user[[:space:]]+[^[:space:]]+:[^[:space:]]"
 
-if echo "$sanitized" | grep -qE "$patterns"; then
+if matches "$sanitized" -E "$patterns"; then
   echo '{"decision":"block","reason":"Inline secret detected. Use $(secret NAME) instead, e.g. curl -H \"Authorization: Bearer $(secret YOUR_KEY)\" ... . Run secret-list for available names."}'
   exit 2
 fi

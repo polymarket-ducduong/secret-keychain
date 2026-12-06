@@ -38,6 +38,65 @@ teardown() { teardown_secret_env; }
   [[ "$output" == *"secret-add NOPE"* ]]
 }
 
+@test "secret: unreadable keychain -> exit 2 without add hint or value" {
+  echo "private-value" | secret-add API_KEY
+  export SECURITY_STUB_UNREADABLE=1
+  run secret API_KEY
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cannot read 'API_KEY' from test.keychain (security exit 36)"* ]]
+  [[ "$output" == *"locked"* ]]
+  [[ "$output" == *"security unlock-keychain test.keychain"* ]]
+  [[ "$output" != *"secret-add"* ]]
+  [[ "$output" != *"private-value"* ]]
+}
+
+@test "secret-add: unreadable keychain refuses new and existing names without writes" {
+  echo "private-value" | secret-add API_KEY
+  cp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+  export SECURITY_STUB_UNREADABLE=1
+  for name in API_KEY NEW_KEY; do
+    run bash -c 'printf replacement | secret-add "$1"' _ "$name"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"cannot read"* ]]
+    [[ "$output" == *"locked"* ]]
+    [[ "$output" != *"private-value"* ]]
+    cmp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+  done
+}
+
+@test "secret-rename: unreadable keychain refuses without changing names or values" {
+  echo "private-value" | secret-add OLD_KEY
+  cp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+  export SECURITY_STUB_UNREADABLE=1
+  run secret-rename OLD_KEY NEW_KEY
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cannot read 'OLD_KEY'"* ]]
+  [[ "$output" == *"locked"* ]]
+  [[ "$output" != *"not found"* ]]
+  [[ "$output" != *"private-value"* ]]
+  cmp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+}
+
+@test "remaining writers: unreadable keychain refuses without store changes" {
+  echo "private-value" | secret-add API_KEY
+  cp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+  printf replacement > "$BATS_TEST_TMPDIR/value"
+  export SECRET_CLIP=replacement
+  export SECURITY_STUB_UNREADABLE=1
+  run secret-rotate API_KEY --from-clipboard
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cannot read"* ]]
+  cmp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+  run secret-paste API_KEY
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cannot read"* ]]
+  cmp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+  run secret-add-file API_KEY "$BATS_TEST_TMPDIR/value"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cannot read"* ]]
+  cmp "$SECRET_STORE" "$BATS_TEST_TMPDIR/before"
+}
+
 @test "secret-list prints names only, never values" {
   echo "v1" | secret-add ALPHA
   echo "v2" | secret-add BETA
@@ -141,4 +200,35 @@ teardown() { teardown_secret_env; }
   run secret-rotate API_KEY --wat
   [ "$status" -eq 64 ]
   [[ "$output" == *"usage: secret-rotate"* ]]
+}
+
+@test "every writer uses the login name even when USER holds something else" {
+  export STUB_REQUIRE_ACCOUNT="$(id -un)" USER=someone@example.com
+  echo v1 | secret-add K1
+  [ "$(secret K1)" = "v1" ]
+  SECRET_CLIP=v2 run secret-paste K2
+  [ "$status" -eq 0 ]
+  printf 'K3=v3\n' > "$BATS_TEST_TMPDIR/f.env"
+  run secret-load "$BATS_TEST_TMPDIR/f.env"
+  [ "$status" -eq 0 ]
+  [ "$(secret K3)" = "v3" ]
+  printf v4 > "$BATS_TEST_TMPDIR/f4"
+  run secret-add-file K4 "$BATS_TEST_TMPDIR/f4"
+  [ "$status" -eq 0 ]
+  SECRET_CLIP=v5 run secret-rotate K1 --from-clipboard
+  [ "$status" -eq 0 ]
+  [ "$(secret K1)" = "v5" ]
+  run secret-rename K2 K2B
+  [ "$status" -eq 0 ]
+  [ "$(secret K2B)" = "v2" ]
+  run secret-rm K3
+  [ "$status" -eq 0 ]
+}
+
+@test "secret: looks up by login name even when USER holds something else" {
+  printf 'API_KEY\ts3cr3t\n' > "$SECRET_STORE"
+  export STUB_REQUIRE_ACCOUNT="$(id -un)"
+  USER=someone@example.com run secret API_KEY
+  [ "$status" -eq 0 ]
+  [ "$output" = "s3cr3t" ]
 }

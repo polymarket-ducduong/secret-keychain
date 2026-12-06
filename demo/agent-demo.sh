@@ -22,7 +22,7 @@ security create-keychain -p demo "$SECRET_KEYCHAIN"
 security unlock-keychain -p demo "$SECRET_KEYCHAIN"
 security set-keychain-settings "$SECRET_KEYCHAIN"
 # Seed a dummy token directly (-A so the read below never raises a GUI prompt).
-security add-generic-password -A -U -a "$USER" -s GITHUB_TOKEN \
+security add-generic-password -A -U -a "$(id -un)" -s GITHUB_TOKEN \
   -w "ghp_illustrative_demo_value_not_a_real_token" "$SECRET_KEYCHAIN"
 cleanup() { security delete-keychain "$SECRET_KEYCHAIN" 2>/dev/null || true; }
 trap cleanup EXIT

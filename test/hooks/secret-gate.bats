@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for the PreToolUse Bash gate. Feeds a hook JSON payload on stdin and
-# asserts block (exit 2) vs allow (exit 0).
+# asserts block (exit 2) vs allow (exit 0, no output). An ask also exits 0, with JSON on stdout.
 load '../helpers/setup'
 
 setup() {
@@ -47,6 +47,94 @@ payload() {
 
 @test "blocks secret-rename when chained after another command" {
   payload "echo hi && secret-rename A B"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"human-only"* ]]
+}
+
+@test "blocks a human-only command called by path" {
+  payload "~/.local/bin/secret-add-file --delete-source NAME FILE"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"human-only"* ]]
+  payload "/opt/secret-keychain/bin/secret-rm FOO"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+}
+
+@test "blocks a human-only command inside a substitution or quotes" {
+  payload 'echo "$(secret-add-file NAME FILE)"'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload 'x=`secret-paste FOO`'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload "bash -c 'secret-rotate FOO'"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+}
+
+@test "blocks backslash and redirect forms" {
+  payload '\secret-add FOO'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload 'secret-rm>/dev/null FOO'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload 'echo x && /opt/kc/bin/secret-rotate<in'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+}
+
+@test "blocks a line continuation and an upper-case name" {
+  for c in $'secret-rm\\\n FOO' 'SECRET-RM FOO' '~/.local/bin/SECRET-ROTATE FOO' 'Secret-Paste FOO' 'git -c core.pager=secret-rm log' 'rg --pre=secret-rm x .'; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+  done
+}
+
+@test "a grep error asks instead of allowing" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nexit 2\n' > "$BATS_TEST_TMPDIR/bin/grep"
+  chmod +x "$BATS_TEST_TMPDIR/bin/grep"
+  payload "echo hello"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"permissionDecision":"ask"'* ]]
+  [[ "$output" == *"grep failed"* ]]
+}
+
+@test "allows reading a human-only command's source by path" {
+  for c in 'cat bin/secret-add' 'diff bin/secret-rm bin/secret-rotate' 'shellcheck bin/secret-add bin/secret-paste' 'ls ~/.local/bin/secret-rotate'; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
+}
+
+@test "blocks a path form behind a launcher, an assignment or a reader with a chain" {
+  for c in 'env ~/.local/bin/secret-rm FOO' 'sudo /opt/kc/bin/secret-add FOO' 'bash ~/.local/bin/secret-rm FOO' 'xargs ~/.local/bin/secret-rm < names' 'FOO=1 ~/.local/bin/secret-rm X' '{ ~/.local/bin/secret-rm FOO; }' 'if ~/.local/bin/secret-rm FOO; then :; fi' 'cat x; ~/.local/bin/secret-rm FOO' 'cat $(~/.local/bin/secret-paste FOO)' 'rg --pre ~/.local/bin/secret-rm x .' 'git -c core.pager=~/.local/bin/secret-rm log' 'git diff -- bin/secret-rm' $'cat x\n~/.local/bin/secret-rm FOO'; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+  done
+}
+
+@test "still allows secret-list and \$(secret NAME) next to the new boundaries" {
+  payload 'echo "$(secret FOO)" && ~/.local/bin/secret-list'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "blocks secret-add-file directly and in a command chain" {
+  payload "secret-add-file --base64 --delete-source shared/test input.pem"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"human-only"* ]]
+  payload "echo ready && secret-add-file shared/test input.pem"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
   [[ "$output" == *"human-only"* ]]

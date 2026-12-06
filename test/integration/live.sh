@@ -43,7 +43,7 @@ echo "== store via real secret-add (pty) =="
 if printf 'e2e-token-123\n' | script -q /dev/null secret-add E2E_KEY >/dev/null 2>&1; then
   ok "secret-add ran through a pty"
 else
-  security add-generic-password -U -a "$USER" -s E2E_KEY -w e2e-token-123 "$KC"
+  security add-generic-password -U -a "$(id -un)" -s E2E_KEY -w e2e-token-123 "$KC"
   echo "  (note: secret-add pty path unavailable here; seeded value directly to continue read/list/rm checks)"
 fi
 
