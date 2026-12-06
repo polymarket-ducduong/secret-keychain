@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for the PreToolUse Bash gate. Feeds a hook JSON payload on stdin and
-# asserts block (exit 2) vs allow (exit 0).
+# asserts block (exit 2) vs allow (exit 0, no output). An ask also exits 0, with JSON on stdout.
 load '../helpers/setup'
 
 setup() {
@@ -91,6 +91,15 @@ payload() {
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
+}
+
+@test "blocks a path form behind a launcher, an assignment or a reader with a chain" {
+  for c in 'env ~/.local/bin/secret-rm FOO' 'sudo /opt/kc/bin/secret-add FOO' 'bash ~/.local/bin/secret-rm FOO' 'xargs ~/.local/bin/secret-rm < names' 'FOO=1 ~/.local/bin/secret-rm X' '{ ~/.local/bin/secret-rm FOO; }' 'if ~/.local/bin/secret-rm FOO; then :; fi' 'cat x; ~/.local/bin/secret-rm FOO' 'cat $(~/.local/bin/secret-paste FOO)'; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
   done
 }
 
@@ -98,6 +107,7 @@ payload() {
   payload 'echo "$(secret FOO)" && ~/.local/bin/secret-list'
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "blocks secret-add-file directly and in a command chain" {
