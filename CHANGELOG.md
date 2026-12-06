@@ -12,6 +12,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on any exit but 2 - so the gate allowed silently. They now answer
   `permissionDecision: "ask"` with the reason, which still never blocks every call.
   `BYPASS_SECRET_GATE*` behave as before.
+- Every command now reads and writes under the login name (`id -un`), not `$USER`. A process can inherit a different `USER` - a restored Claude session had it set to the account email - so `secret` missed items stored under the login name, and `secret-add`, `secret-paste`, `secret-load`, `secret-rename`, `secret-rm` and `secret-rotate` wrote or deleted under whichever value `USER` held. One shell could then store a secret that another could not read.
 
 ## [0.5.0] - 2026-08-12
 
