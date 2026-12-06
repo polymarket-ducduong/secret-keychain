@@ -74,6 +74,26 @@ payload() {
   [ "$status" -eq 2 ]
 }
 
+@test "blocks backslash and redirect forms" {
+  payload '\secret-add FOO'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload 'secret-rm>/dev/null FOO'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload 'echo x && /opt/kc/bin/secret-rotate<in'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+}
+
+@test "allows reading a human-only command's source by path" {
+  for c in 'cat bin/secret-add' 'git diff master -- bin/secret-rm' 'shellcheck bin/secret-add bin/secret-paste' 'ls ~/.local/bin/secret-rotate'; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 0 ]
+  done
+}
+
 @test "still allows secret-list and \$(secret NAME) next to the new boundaries" {
   payload 'echo "$(secret FOO)" && ~/.local/bin/secret-list'
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"

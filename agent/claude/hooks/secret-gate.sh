@@ -51,8 +51,13 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 # 1. Block secret mutations and the cache-duration control - storing, removing,
 #    upgrading, and changing the autolock window are the human's job. Letting an
 #    agent extend the cache (secret-config) widens its own future blast radius.
-#    A path prefix, $( ), backticks or quotes also start a command, so they count as boundaries.
-if echo "$cmd" | grep -qE '(^|[;&|[:space:]/(`"'"'"'])secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)([[:space:];&|)`"'"'"']|$)'; then
+#    A bare name matches anywhere it starts a word. A path form (~/.local/bin/...)
+#    matches only where a command starts, so reading the source by path still works.
+names='secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
+end='([[:space:];&|<>)`"'"'"']|$)'
+bare='(^|[;&|[:space:](`"'"'"'\\])'"$names$end"
+by_path='(^|[;&|(`"'"'"']|\$\()[[:space:]]*[\\]?[^[:space:];&|<>()`"'"'"']*/'"$names$end"
+if echo "$cmd" | grep -qE -e "$bare" -e "$by_path"; then
   echo '{"decision":"block","reason":"secret-add / secret-paste / secret-rm / secret-rename / secret-load / secret-rotate / secret-upgrade / secret-config are human-only. The agent may only read secrets via $(secret NAME) or list names with secret-list. secret-config (cache duration) is human-only because longer caches widen the agent blast radius. Ask the user to make the change."}'
   exit 2
 fi
