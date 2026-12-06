@@ -86,6 +86,25 @@ payload() {
   [ "$status" -eq 2 ]
 }
 
+@test "blocks a line continuation and an upper-case name" {
+  for c in $'secret-rm\\\n FOO' 'SECRET-RM FOO' '~/.local/bin/SECRET-ROTATE FOO' 'Secret-Paste FOO'; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+  done
+}
+
+@test "a grep error asks instead of allowing" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nexit 2\n' > "$BATS_TEST_TMPDIR/bin/grep"
+  chmod +x "$BATS_TEST_TMPDIR/bin/grep"
+  payload "echo hello"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"permissionDecision":"ask"'* ]]
+  [[ "$output" == *"grep failed"* ]]
+}
+
 @test "allows reading a human-only command's source by path" {
   for c in 'cat bin/secret-add' 'diff bin/secret-rm bin/secret-rotate' 'shellcheck bin/secret-add bin/secret-paste' 'ls ~/.local/bin/secret-rotate'; do
     payload "$c"

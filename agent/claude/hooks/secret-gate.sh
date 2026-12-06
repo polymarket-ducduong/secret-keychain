@@ -42,6 +42,16 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# grep exits 1 on no match and 2 on an error. An error must not read as "no match",
+# which would allow the call, so anything above 1 becomes an ask.
+matches() {
+  local text="$1" rc=0
+  shift
+  printf '%s\n' "$text" | grep -q "$@" 2>/dev/null || rc=$?
+  [ "$rc" -le 1 ] || ask "grep failed with exit $rc"
+  return "$rc"
+}
+
 command -v jq >/dev/null 2>&1 || ask "jq is not on PATH - brew install jq"
 input="$(cat)"
 printf '%s' "$input" | jq -e 'type == "object"' >/dev/null 2>&1 || ask "its input is not a JSON object"
@@ -56,17 +66,19 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 #    unless the whole command is one read-only verb on one line with nothing chained,
 #    so reading a command's source by path still works.
 names='secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
-end='([[:space:];&|<>)`"'"'"']|$)'
+# A trailing backslash continues the command on the next line, so it ends a name too.
+end='([[:space:];&|<>)`"'"'"'\\]|$)'
 bare='(^|[;&|[:space:](`"'"'"'\\])'"$names$end"
 # Only verbs that never run a program named in their arguments - git (-c core.pager),
 #    rg (--pre), less and bat (pagers) can, so they are not readers.
 readers='^[[:space:]]*(cat|head|tail|grep|ls|wc|file|stat|diff|shellcheck)([[:space:]]|$)'
 human_only=0
-if echo "$cmd" | grep -qE -e "$bare"; then
+# macOS file names are case-insensitive, so SECRET-RM runs the same tool.
+if matches "$cmd" -iE -e "$bare"; then
   human_only=1
-elif echo "$cmd" | grep -qE "/$names$end"; then
+elif matches "$cmd" -iE "/$names$end"; then
   # grep reads line by line, so a newline is a chain too.
-  if [[ "$cmd" == *$'\n'* ]] || ! echo "$cmd" | grep -qE "$readers" || echo "$cmd" | grep -qE '[;&|`<>]|\$\('; then
+  if [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E '[;&|`<>]|\$\('; then
     human_only=1
   fi
 fi
@@ -109,7 +121,7 @@ patterns="$patterns|https?://[A-Za-z0-9._~%+-]+:[A-Za-z0-9._~%!()*+,;=-]{6,}@"
 patterns="$patterns|(^|[[:space:]])-u[[:space:]]+[^[:space:]]+:[^[:space:]]"
 patterns="$patterns|(^|[[:space:]])--user[[:space:]]+[^[:space:]]+:[^[:space:]]"
 
-if echo "$sanitized" | grep -qE "$patterns"; then
+if matches "$sanitized" -E "$patterns"; then
   echo '{"decision":"block","reason":"Inline secret detected. Use $(secret NAME) instead, e.g. curl -H \"Authorization: Bearer $(secret YOUR_KEY)\" ... . Run secret-list for available names."}'
   exit 2
 fi

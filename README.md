@@ -108,6 +108,7 @@ secret-load .env.production
 ```sh
 secret-add-file --base64 --delete-source shared/example-app-key ~/Downloads/app.private-key.pem
 ```
+Like `secret-add`, it stores the value through `security -w`, so the value is briefly visible in `ps` while it runs. Base64 does not hide it.
 
 ### …use a secret in a command?
 

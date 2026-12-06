@@ -33,6 +33,16 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# grep exits 1 on no match and 2 on an error. An error must not read as "no match",
+# which would allow the call, so anything above 1 becomes an ask.
+matches() {
+  local text="$1" rc=0
+  shift
+  printf '%s\n' "$text" | grep -q "$@" 2>/dev/null || rc=$?
+  [ "$rc" -le 1 ] || ask "grep failed with exit $rc"
+  return "$rc"
+}
+
 command -v jq >/dev/null 2>&1 || ask "jq is not on PATH - brew install jq"
 input="$(cat)"
 printf '%s' "$input" | jq -e 'type == "object"' >/dev/null 2>&1 || ask "its input is not a JSON object"
@@ -76,7 +86,7 @@ patterns="$patterns|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----"
 # secret-gate.sh; see that file for the rationale.
 sanitized="$(echo "$content" | sed -E 's/\$\(secret [^)]+\)/ /g')"
 
-if echo "$sanitized" | grep -qE "$patterns"; then
+if matches "$sanitized" -E "$patterns"; then
   echo '{"decision":"block","reason":"This write contains a secret-shaped value. Do not commit secrets to files. Store the value once via secret-add / secret-paste, then reference it at runtime with $(secret NAME)."}'
   exit 2
 fi
