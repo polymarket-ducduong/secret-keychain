@@ -12,7 +12,16 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on any exit but 2 - so the gate allowed silently. They now answer
   `permissionDecision: "ask"` with the reason, which still never blocks every call.
   `BYPASS_SECRET_GATE*` behave as before.
-- Every command now reads and writes under the login name (`id -un`), not `$USER`. A process can inherit a different `USER` - a restored Claude session had it set to the account email - so `secret` missed items stored under the login name, and `secret-add`, `secret-paste`, `secret-load`, `secret-rename`, `secret-rm` and `secret-rotate` wrote or deleted under whichever value `USER` held. One shell could then store a secret that another could not read.
+- Every command now reads and writes under the login name (`id -un`), not `$USER`. A process can inherit a different `USER` - a restored Claude session had it set to the account email - so `secret` missed items stored under the login name, and `secret-add`, `secret-add-file`, `secret-paste`, `secret-load`, `secret-rename`, `secret-rm` and `secret-rotate` wrote or deleted under whichever value `USER` held. One shell could then store a secret that another could not read.
+- Locked or unreadable keychains now report a read failure instead of a missing secret, and refuse writes that depend on a lookup.
+
+## [0.6.0] - 2026-11-19
+
+### Added
+- Human-only `secret-add-file [--base64] [--delete-source] NAME FILE` stores a file and verifies its SHA-256 readback.
+  Previously, private keys needed manual base64 encoding into the clipboard before `secret-paste`, and downloads were easy to leave behind.
+  Optional source deletion happens only after verification; values and digests are never printed.
+  Raw mode takes a single printable line; use `--base64` for key files.
 
 ## [0.5.0] - 2026-08-12
 
