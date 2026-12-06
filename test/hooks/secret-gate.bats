@@ -52,6 +52,34 @@ payload() {
   [[ "$output" == *"human-only"* ]]
 }
 
+@test "blocks a human-only command called by path" {
+  payload "~/.local/bin/secret-add-file --delete-source NAME FILE"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"human-only"* ]]
+  payload "/opt/secret-keychain/bin/secret-rm FOO"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+}
+
+@test "blocks a human-only command inside a substitution or quotes" {
+  payload 'echo "$(secret-add-file NAME FILE)"'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload 'x=`secret-paste FOO`'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+  payload "bash -c 'secret-rotate FOO'"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ]
+}
+
+@test "still allows secret-list and \$(secret NAME) next to the new boundaries" {
+  payload 'echo "$(secret FOO)" && ~/.local/bin/secret-list'
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 0 ]
+}
+
 @test "blocks secret-add-file directly and in a command chain" {
   payload "secret-add-file --base64 --delete-source shared/test input.pem"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
