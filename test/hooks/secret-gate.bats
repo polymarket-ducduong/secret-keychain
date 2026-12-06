@@ -87,7 +87,7 @@ payload() {
 }
 
 @test "allows reading a human-only command's source by path" {
-  for c in 'cat bin/secret-add' 'git diff master -- bin/secret-rm' 'shellcheck bin/secret-add bin/secret-paste' 'ls ~/.local/bin/secret-rotate'; do
+  for c in 'cat bin/secret-add' 'diff bin/secret-rm bin/secret-rotate' 'shellcheck bin/secret-add bin/secret-paste' 'ls ~/.local/bin/secret-rotate'; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ]
@@ -96,7 +96,7 @@ payload() {
 }
 
 @test "blocks a path form behind a launcher, an assignment or a reader with a chain" {
-  for c in 'env ~/.local/bin/secret-rm FOO' 'sudo /opt/kc/bin/secret-add FOO' 'bash ~/.local/bin/secret-rm FOO' 'xargs ~/.local/bin/secret-rm < names' 'FOO=1 ~/.local/bin/secret-rm X' '{ ~/.local/bin/secret-rm FOO; }' 'if ~/.local/bin/secret-rm FOO; then :; fi' 'cat x; ~/.local/bin/secret-rm FOO' 'cat $(~/.local/bin/secret-paste FOO)'; do
+  for c in 'env ~/.local/bin/secret-rm FOO' 'sudo /opt/kc/bin/secret-add FOO' 'bash ~/.local/bin/secret-rm FOO' 'xargs ~/.local/bin/secret-rm < names' 'FOO=1 ~/.local/bin/secret-rm X' '{ ~/.local/bin/secret-rm FOO; }' 'if ~/.local/bin/secret-rm FOO; then :; fi' 'cat x; ~/.local/bin/secret-rm FOO' 'cat $(~/.local/bin/secret-paste FOO)' 'rg --pre ~/.local/bin/secret-rm x .' 'git -c core.pager=~/.local/bin/secret-rm log' 'git diff -- bin/secret-rm' $'cat x\n~/.local/bin/secret-rm FOO'; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }

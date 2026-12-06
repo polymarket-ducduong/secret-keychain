@@ -53,17 +53,20 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 #    agent extend the cache (secret-config) widens its own future blast radius.
 #    A bare name matches anywhere it starts a word. A path to one (.../bin/secret-rm)
 #    matches anywhere too, so env, sudo, bash, xargs or VAR=1 in front cannot hide it -
-#    unless the whole command is one read-only verb with nothing chained, so reading
-#    a command's source by path still works.
+#    unless the whole command is one read-only verb on one line with nothing chained,
+#    so reading a command's source by path still works.
 names='secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
 end='([[:space:];&|<>)`"'"'"']|$)'
 bare='(^|[;&|[:space:](`"'"'"'\\])'"$names$end"
-readers='^[[:space:]]*(cat|less|head|tail|grep|rg|ls|bat|wc|file|stat|diff|shellcheck|git)([[:space:]]|$)'
+# Only verbs that never run a program named in their arguments - git (-c core.pager),
+#    rg (--pre), less and bat (pagers) can, so they are not readers.
+readers='^[[:space:]]*(cat|head|tail|grep|ls|wc|file|stat|diff|shellcheck)([[:space:]]|$)'
 human_only=0
 if echo "$cmd" | grep -qE -e "$bare"; then
   human_only=1
 elif echo "$cmd" | grep -qE "/$names$end"; then
-  if ! echo "$cmd" | grep -qE "$readers" || echo "$cmd" | grep -qE '[;&|`<>]|\$\('; then
+  # grep reads line by line, so a newline is a chain too.
+  if [[ "$cmd" == *$'\n'* ]] || ! echo "$cmd" | grep -qE "$readers" || echo "$cmd" | grep -qE '[;&|`<>]|\$\('; then
     human_only=1
   fi
 fi
