@@ -87,7 +87,7 @@ payload() {
 }
 
 @test "blocks a line continuation and an upper-case name" {
-  for c in $'secret-rm\\\n FOO' 'SECRET-RM FOO' '~/.local/bin/SECRET-ROTATE FOO' 'Secret-Paste FOO'; do
+  for c in $'secret-rm\\\n FOO' 'SECRET-RM FOO' '~/.local/bin/SECRET-ROTATE FOO' 'Secret-Paste FOO' 'git -c core.pager=secret-rm log' 'rg --pre=secret-rm x .'; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }

@@ -68,7 +68,8 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 names='secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
 # A trailing backslash continues the command on the next line, so it ends a name too.
 end='([[:space:];&|<>)`"'"'"'\\]|$)'
-bare='(^|[;&|[:space:](`"'"'"'\\])'"$names$end"
+# = starts a word too: git -c core.pager=NAME and rg --pre=NAME run NAME.
+bare='(^|[;&|[:space:](`"'"'"'\\=])'"$names$end"
 # Only verbs that never run a program named in their arguments - git (-c core.pager),
 #    rg (--pre), less and bat (pagers) can, so they are not readers.
 readers='^[[:space:]]*(cat|head|tail|grep|ls|wc|file|stat|diff|shellcheck)([[:space:]]|$)'

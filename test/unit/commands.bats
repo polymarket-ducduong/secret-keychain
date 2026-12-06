@@ -202,6 +202,29 @@ teardown() { teardown_secret_env; }
   [[ "$output" == *"usage: secret-rotate"* ]]
 }
 
+@test "every writer uses the login name even when USER holds something else" {
+  export STUB_REQUIRE_ACCOUNT="$(id -un)" USER=someone@example.com
+  echo v1 | secret-add K1
+  [ "$(secret K1)" = "v1" ]
+  SECRET_CLIP=v2 run secret-paste K2
+  [ "$status" -eq 0 ]
+  printf 'K3=v3\n' > "$BATS_TEST_TMPDIR/f.env"
+  run secret-load "$BATS_TEST_TMPDIR/f.env"
+  [ "$status" -eq 0 ]
+  [ "$(secret K3)" = "v3" ]
+  printf v4 > "$BATS_TEST_TMPDIR/f4"
+  run secret-add-file K4 "$BATS_TEST_TMPDIR/f4"
+  [ "$status" -eq 0 ]
+  SECRET_CLIP=v5 run secret-rotate K1 --from-clipboard
+  [ "$status" -eq 0 ]
+  [ "$(secret K1)" = "v5" ]
+  run secret-rename K2 K2B
+  [ "$status" -eq 0 ]
+  [ "$(secret K2B)" = "v2" ]
+  run secret-rm K3
+  [ "$status" -eq 0 ]
+}
+
 @test "secret: looks up by login name even when USER holds something else" {
   printf 'API_KEY\ts3cr3t\n' > "$SECRET_STORE"
   export STUB_REQUIRE_ACCOUNT="$(id -un)"
