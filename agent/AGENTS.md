@@ -65,8 +65,8 @@ they will not catch a secret split across two writes, a custom token shape
 agent wrote earlier. Treat "don't surface secret values" as a rule you follow,
 not a net that will always catch you. Output redaction is *not* possible after
 the fact: once a value is printed, it is in the transcript. Both hooks fail
-loud (stderr warning) when `jq` is missing, so a degraded guardrail is visible
-rather than silent.
+closed: when `jq` is missing, the input can't be read, or the hook itself fails,
+they answer `ask`, so a degraded guardrail is visible rather than silent.
 
 ## Install (Claude Code)
 
@@ -82,8 +82,8 @@ cp agent/claude/hooks/secret-gate-write.sh  .claude/hooks/
 
 The snippet uses `$CLAUDE_PROJECT_DIR/.claude/hooks/…`; for user scope
 (`~/.claude/settings.json`) point each `command` at an absolute path instead.
-Both hooks require `jq` on `PATH` - without it they print a warning to stderr and
-exit 0 (degraded mode, visible to the user).
+Both hooks require `jq` on `PATH` - without it every gated call answers `ask` and
+waits for your approval.
 
 ## Other agents
 
