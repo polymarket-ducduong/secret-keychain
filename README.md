@@ -203,9 +203,9 @@ secret-grant --revoke --to job-linear-sync                  # every grant to one
 How it works:
 
 - A grant copies each value into a second keychain, `relay.keychain`: one item per secret and job, with the job and expiry in the item comment. It holds nothing else.
-- Only the named job gets it. `secret` serves a grant when `DAG_NAME` (which dagu sets for every step) names its job and a `dagu` process is among the reader's ancestors. Any other caller - another job, a hook, headless `claude -p`, a shell that only sets `DAG_NAME` - exits 75, and the refusal is logged with the caller. `--to` must be a DAG in `SECRET_GRANT_DAGS_DIR` (or `DAGU_DAGS_DIR`) when either is set.
+- Only the named job gets it. `secret` serves a grant when `DAG_NAME` (which dagu sets for every step) names its job and a `dagu` process is among the reader's ancestors. Any other caller with no person to answer - another job, headless `claude -p`, a shell that only sets `DAG_NAME` - exits 75, and the refusal is logged with the caller and the reason. A hook or tool run by an interactive Claude Code session inherits its `CLAUDE_CODE_ENTRYPOINT`, so it counts as a person and gets the dialog. `--to` must be a DAG in `SECRET_GRANT_DAGS_DIR` (or `DAGU_DAGS_DIR`) when either is set.
 - `relay.keychain` has a random password, kept in your login keychain and readable by `/usr/bin/security` without a dialog while you are logged in. Your main keychain's password is never stored anywhere.
-- When the main keychain is locked, `secret NAME` serves the calling job's live grant from `relay.keychain`, unlocking it if needed, and logs `via=relay to=JOB` in the audit log. Without a grant it exits 75 at once instead of opening a dialog - unless a person may be there to answer: stdin is a terminal, or an interactive Claude Code session (any `CLAUDE_CODE_ENTRYPOINT` such as `cli` or `claude-desktop`; headless `claude -p` is `sdk-cli` and fails fast). `SECRET_PROMPT=1` always keeps the dialog, `SECRET_PROMPT=0` never shows it.
+- When the main keychain is locked, `secret NAME` serves the calling job's live grant from `relay.keychain`, unlocking it if needed, and logs `via=relay to=JOB` in the audit log. Without a grant it exits 75 at once instead of opening a dialog - unless a person may be there to answer: stdin or stderr is a terminal, or an interactive Claude Code session (any `CLAUDE_CODE_ENTRYPOINT` such as `cli` or `claude-desktop`; headless `claude -p` is `sdk-cli` and fails fast). `SECRET_PROMPT=1` always keeps the dialog, `SECRET_PROMPT=0` never shows it.
 - Every relay read deletes all expired grants first. A grant nobody reads again is removed only by `secret-grant --sweep`, so schedule it hourly (cron or launchd); until then the expired copy stays readable with `security`. Grants last at most 30 days (`SECRET_GRANT_MAX_HOURS`).
 - A grant is a copy: after rotating a secret, grant it again. `secret-grant --reset` removes the relay keychain and its password item.
 - Granting is human-only in the agent gate; `--list`, `--revoke` and `--sweep` only narrow what is granted, so an agent may run them.
@@ -253,10 +253,10 @@ secret-add DEPLOY_KEY
 | `SECRET_FORCE_REASON` | _(unset)_ | Reason recorded by `secret-config <dur> --force`. If unset and stdin is a TTY, the script prompts; otherwise the log records `unspecified`. |
 | `SECRET_NO_UPDATE_CHECK` | _(unset)_ | Set to `1` to disable the "new version available" notice. Also auto-skipped under `CI` and whenever stderr isn't a TTY. |
 | `SECRET_UPDATE_INTERVAL` | `86400` | Minimum seconds between background version checks (default once/day). |
-| `SECRET_PROMPT` | _(unset)_ | On a locked keychain with no relay grant: `1` always shows the unlock dialog, `0` never does. Unset, it shows only when stdin is a terminal or in an interactive Claude Code session. |
+| `SECRET_PROMPT` | _(unset)_ | On a locked keychain with no relay grant: `1` always shows the unlock dialog, `0` never does. Unset, it shows only when stdin or stderr is a terminal or in an interactive Claude Code session. |
 | `SECRET_GRANT_MAX_HOURS` | `720` | Longest `secret-grant --for` accepted. |
 | `SECRET_GRANT_DAGS_DIR` | `$DAGU_DAGS_DIR` | dagu DAG directory; `secret-grant --to JOB` refuses a JOB with no DAG file there. |
-| `SECRET_RELAY_KEYCHAIN` | `relay.keychain` for `ai.keychain`, else `relay-<name>.keychain` | Keychain that holds relay grants. Its file name must start with `relay`. |
+| `SECRET_RELAY_KEYCHAIN` | `relay.keychain` for `ai.keychain`, else `relay-<name>.keychain` (plus a checksum when the source is a path outside `~/Library/Keychains`) | Keychain that holds relay grants. Its file name must start with `relay`. |
 | `SECRET_RELAY_PWSTORE` | `login.keychain-db` | Keychain that holds the relay keychain's password. |
 | `NO_COLOR` | _(unset)_ | Honored by every command - disables ANSI color in status output. |
 
@@ -283,14 +283,14 @@ TTY, and with `SECRET_NO_UPDATE_CHECK=1`.
 - **Isolated.** A dedicated keychain (`ai.keychain`) with its own password, separate from your
   login keychain, so a script that reads secrets can't silently reach everything you own.
 - **Auto re-locks.** After the configured timeout of idle time, or on sleep. The next read
-  prompts to unlock when a person may be there to answer: stdin is a terminal, an interactive
+  prompts to unlock when a person may be there to answer: stdin or stderr is a terminal, an interactive
   Claude Code session, or `SECRET_PROMPT=1`. Any other read serves the calling dagu job's live
   `secret-grant` grant or exits 75 at once. Default is 5 minutes; `secret-config` adjusts it within a 15m
   cap (up to 4h with `--force`, logged with a reason).
 - **Every fetch is audited.** `secret <NAME>` appends one line to
   `~/.claude/state/secret-fetch.log`: timestamp, name, parent PID, parent command. The value
   is never written. Useful for "what did the agent pull while the cache was open?" A read
-  served from a relay grant adds a second line ending `via=relay to=JOB`, a refused one a line with `refused=relay caller=JOB`, and `secret-grant` writes
+  served from a relay grant adds a second line ending `via=relay to=JOB`, a refused one a line with `refused=relay caller=JOB why=REASON`, and `secret-grant` writes
   timestamped `grant=`, `revoke=`, `expired=` and `relay-reset` lines.
 
 ### Known limits - read these

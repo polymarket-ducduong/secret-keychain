@@ -61,10 +61,12 @@ v="$(perl -e 'alarm 10; exec @ARGV' "$SECRET_STATE_DIR/dagu" -c 'secret DEMO; ex
 echo "== no grant: fails at once instead of waiting on a dialog =="
 start=$(date +%s); job_read OTHER; rc=$?; took=$(( $(date +%s) - start ))
 [ "$rc" -eq 75 ] && [ "$took" -lt 5 ] && ok "OTHER exits 75 in ${took}s (bound: under 5 s)" || bad "OTHER rc=$rc in ${took}s"
+grep -q "secret=OTHER .*refused=relay caller=job-a why=no-grant" "$SECRET_STATE_DIR/secret-fetch.log" && ok "a no-grant refusal is logged with its reason" || bad "no-grant refusal not logged"
 
 echo "== login stand-in locked: relay cannot open, still no dialog =="
 security lock-keychain "$RELAY"; security lock-keychain "$STORE"
 job_read DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "DEMO exits 75 when relay cannot be opened" || bad "rc=$rc"
+grep -q "secret=DEMO .*refused=relay caller=job-a why=relay-unopenable" "$SECRET_STATE_DIR/secret-fetch.log" && ok "an unopenable relay is logged as the reason" || bad "unopenable refusal not logged"
 err="$(DAG_NAME=job-a perl -e 'alarm 10; exec @ARGV' "$SECRET_STATE_DIR/dagu" -c 'secret DEMO; exit $?' < /dev/null 2>&1 >/dev/null)"
 case "$err" in *"cannot be opened because"*"is locked"*) case "$err" in *"no relay grant"*) bad "says no grant while relay is unreadable" ;; *) ok "a locked store is named, not reported as no grant" ;; esac ;; *) bad "locked-store message: $err" ;; esac
 out="$(secret-grant DEMO --to job-a --for 1h < /dev/null 2>&1)"
