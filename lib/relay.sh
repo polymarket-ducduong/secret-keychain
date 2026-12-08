@@ -33,8 +33,9 @@ __relay_src="${__relay_src##*/}"; __relay_src="${__relay_src%-db}"; __relay_src=
 if [ "$__relay_src" = ai ]; then __relay_default=relay.keychain; else __relay_default="relay-$__relay_src.keychain"; fi
 relay_kc="${SECRET_RELAY_KEYCHAIN:-$__relay_default}"
 relay_pwstore="${SECRET_RELAY_PWSTORE:-login.keychain-db}"
-if [ "${relay_kc##*/}" = relay.keychain ]; then relay_pw_service="secret-keychain-relay"
-else relay_pw_service="secret-keychain-relay:${relay_kc##*/}"; fi
+# The unlock item is keyed by the relay exactly as named, so two relays never share one.
+if [ "$relay_kc" = relay.keychain ]; then relay_pw_service="secret-keychain-relay"
+else relay_pw_service="secret-keychain-relay:$relay_kc"; fi
 __relay_lib="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # kcctl status|unlock|create <keychain>: see lib/kcctl.py.

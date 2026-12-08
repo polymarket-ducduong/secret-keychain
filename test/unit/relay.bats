@@ -132,6 +132,8 @@ teardown() { teardown_secret_env; }
   [ "$output" = "relay.keychain secret-keychain-relay" ] || false
   run env SECRET_KEYCHAIN=work.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$output" = "relay-work.keychain" ] || false
+  run env SECRET_RELAY_KEYCHAIN=/a/relay-x.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO"
+  [ "$output" = "secret-keychain-relay:/a/relay-x.keychain" ] || false
 }
 
 @test "the relay may not be the source, login or password-store keychain" {
