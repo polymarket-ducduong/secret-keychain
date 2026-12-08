@@ -65,6 +65,8 @@ start=$(date +%s); job_read OTHER; rc=$?; took=$(( $(date +%s) - start ))
 echo "== login stand-in locked: relay cannot open, still no dialog =="
 security lock-keychain "$RELAY"; security lock-keychain "$STORE"
 job_read DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "DEMO exits 75 when relay cannot be opened" || bad "rc=$rc"
+err="$(DAG_NAME=job-a perl -e 'alarm 10; exec @ARGV' "$SECRET_STATE_DIR/dagu" -c 'secret DEMO; exit $?' < /dev/null 2>&1 >/dev/null)"
+case "$err" in *"cannot be opened because"*"is locked"*) case "$err" in *"no relay grant"*) bad "says no grant while relay is unreadable" ;; *) ok "a locked store is named, not reported as no grant" ;; esac ;; *) bad "locked-store message: $err" ;; esac
 out="$(secret-grant DEMO --to job-a --for 1h < /dev/null 2>&1)"
 case "$out" in *"is locked - unlock it"*) case "$out" in *--reset*) bad "grant suggests --reset for a locked store" ;; *) ok "grant says unlock the store, not --reset" ;; esac ;; *) bad "grant on a locked store: $out" ;; esac
 security unlock-keychain -p store-pw "$STORE"
