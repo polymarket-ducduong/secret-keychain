@@ -67,7 +67,7 @@ cmd_raw="$cmd"
 cmd="$(printf '%s' "$cmd" | perl -0pe '
   BEGIN { sub ansi { my $s = shift;
     $s =~ s/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c.|.)/
-      my $e = $1; $e =~ m{^[xuU]} ? chr(hex(substr($e, 1))) : $e =~ m{^[0-7]} ? chr(oct($e))
+      my $e = $1; $e =~ m{^[xuU]} ? chr(hex(substr($e, 1))) : $e =~ m{^[0-7]} ? chr(oct($e) & 255)
       : $e =~ m{^c(.)} ? chr(ord(uc $1) ^ 64) : $e eq "n" ? "\n" : $e eq "t" ? "\t" : $e/ge;
     $s =~ s/\0.*//s; return $s } }
   s/\$\x27((?:[^\x27\\]|\\.)*)\x27/ansi($1)/ge; s/\\\n//g; s/[\x27"\\]//g')"
@@ -125,7 +125,7 @@ fi
 if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|<>[:space:](`"'"'"'\\=/$])secret-grant'"$end"; then
   if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E "$chain" \
     || ! { matches "$cmd" -E '^[[:space:]]*([^[:space:];&|]*/)?secret-grant[[:space:]]+--(list|sweep|revoke)([[:space:]]|$)' || matches "$cmd" -E "$readers"; }; then
-    echo '{"decision":"block","reason":"secret-grant is human-only: granting copies a secret out of the main keychain for unattended jobs. The agent may run secret-grant --list, --revoke or --sweep, which only narrow what is granted. Ask the user to run the grant."}'
+    echo '{"decision":"block","reason":"secret-grant is human-only: granting copies a secret out of the main keychain for unattended jobs. The agent may run secret-grant --list, --revoke or --sweep, which only narrow what is granted. Ask the user to run the grant. Quotes are read through, so this also fires on prose inside a quoted argument (a commit message, a PR body): rephrase it rather than ask for a grant."}'
     exit 2
   fi
 fi

@@ -145,6 +145,11 @@ teardown() { teardown_secret_env; }
   [ "$a" != "$output" ] || { echo "relative path shared a relay: $a"; false; }
   run env SECRET_RELAY_KEYCHAIN=x/relay-y.keychain bash -c 'cd "$2" && . "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO" "$BATS_TEST_TMPDIR/d1"
   [ "$output" = "secret-keychain-relay:$BATS_TEST_TMPDIR/d1/x/relay-y.keychain" ] || false
+  run env SECRET_KEYCHAIN="$HOME/Library/Keychains/team/work.keychain" bash -c 'cd "$2" && . "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO" "$BATS_TEST_TMPDIR/d1"
+  a="$output"
+  mkdir -p "$BATS_TEST_TMPDIR/d1/team"
+  run env SECRET_KEYCHAIN=./team/work.keychain bash -c 'cd "$2" && . "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO" "$BATS_TEST_TMPDIR/d1"
+  [ "$a" != "$output" ] || { echo "nested Keychains path shared a relay with a relative one: $a"; false; }
   run env SECRET_KEYCHAIN="$HOME/Library/Keychains/ai.keychain-db" bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$output" = relay.keychain ] || false
   run env SECRET_RELAY_KEYCHAIN=/a/relay-x.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO"

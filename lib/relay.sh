@@ -31,7 +31,9 @@ account="${account:-$(id -un)}"
 # Names compare lower-cased: macOS file names are case-insensitive. A source given by a path outside
 # ~/Library/Keychains adds a hash of that path, so /work/ai.keychain and /home/ai.keychain differ.
 __relay_raw="${keychain:-${SECRET_KEYCHAIN:-ai.keychain}}"
-__relay_raw="${__relay_raw#"$HOME/Library/Keychains/"}"; __relay_raw="${__relay_raw%-db}"
+# Only a direct child of ~/Library/Keychains drops that prefix; a nested one stays an absolute path.
+case "$__relay_raw" in "$HOME/Library/Keychains/"*/*) ;; "$HOME/Library/Keychains/"*) __relay_raw="${__relay_raw#"$HOME/Library/Keychains/"}" ;; esac
+__relay_raw="${__relay_raw%-db}"
 # A relative path names a different file in each working directory, so it is made absolute first.
 case "$__relay_raw" in /*) ;; */*) __relay_raw="$PWD/${__relay_raw#./}" ;; esac
 __relay_src="${__relay_raw##*/}"; __relay_src="$(printf '%s' "$__relay_src" | tr '[:upper:]' '[:lower:]')"

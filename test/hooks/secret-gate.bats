@@ -275,7 +275,7 @@ payload() {
   for c in "se''cret-grant FOO --to job-a --for 1h" "\"secret-grant\" FOO" "secret\\-grant FOO" "secret-{grant,decoy} FOO" "/x/bin/secret-{grant,x} FOO" "\$'secret-grant' FOO" \
            "secret-gr*nt FOO" "se''cret-rm FOO" "secret-\$(echo grant) FOO" "secret-gran\$'t' FOO" "{secret-grant,} FOO" \
            "{secret-grant,FOO,--to,job-a}" "secret-grant\${IFS}FOO" "secret-gr\${a}ant FOO" "secret-gr\`\`ant FOO" \
-           "cat x =(secret-grant FOO --to job-a)" "bash <<<'secret-grant FOO --to job-a'" "bash <<<'secret-rm FOO'" "bash <<<secret-grant FOO" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "s=secret; \"\$s\"-grant API_KEY --to job-a" "s=secret ; \"\$s\"-rm FOO" "X=secr; \${X}et-grant FOO --to job-a" "X=secr; \${X}et-rm FOO" "export s=secret
+           "cat x =(secret-grant FOO --to job-a)" "bash <<<'secret-grant FOO --to job-a'" "bash <<<'secret-rm FOO'" "bash <<<secret-grant FOO" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "\$'\\563ecret-grant' API_KEY --to job-a" "s=secret; \"\$s\"-grant API_KEY --to job-a" "s=secret ; \"\$s\"-rm FOO" "X=secr; \${X}et-grant FOO --to job-a" "X=secr; \${X}et-rm FOO" "export s=secret
 \"\$s\"-grant FOO --to j" "se\${UNSET_VAR:-}cret-grant FOO" "\$'secret-\\x67rant' FOO" "\$(echo secret)-rm FOO" "\$'secret-grant\\0suffix' API_KEY --to job-a" "\${x}secret-grant FOO --to job-a" "\"\$x\"secret-grant FOO" "\"\$x\"secret-rm FOO" "secret-\\
 grant FOO --to job-a"; do
     payload "$c"
