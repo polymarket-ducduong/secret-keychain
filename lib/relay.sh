@@ -98,7 +98,7 @@ relay_get() {
 # relay_names: "NAME JOB EXPIRY_EPOCH" per granted item (JOB "-" for an item that names none).
 relay_names() {
   security dump-keychain "$relay_kc" 2>/dev/null | awk '
-    function out() { if (s != "") print s, (j == "" ? "-" : j), e }
+    function out() { if (s != "") print s, (j == "" ? "-" : j), (j == "" ? 0 : e) }   # no job: expired now
     /^keychain:/ { out(); s = ""; j = ""; e = 0 }
     /"svce"<blob>="/ { s = $0; sub(/.*"svce"<blob>="/, "", s); sub(/"$/, "", s) }
     /"acct"<blob>="job:/ { j = $0; sub(/.*"acct"<blob>="job:/, "", j); sub(/"$/, "", j) }

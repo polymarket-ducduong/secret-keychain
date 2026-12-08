@@ -84,6 +84,12 @@ job_read_as job-a DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "DEMO revoked from job-a i
 secret-grant --revoke DEMO >/dev/null 2>&1
 job_read_as job-b DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "--revoke NAME removes every job's grant" || bad "revoke all jobs rc=$rc"
 
+echo "== an item from before grants named a job is never served and is swept =="
+printf 'add-generic-password -a "%s" -s LEGACY -j "expires=%s" -w legacy "%s"\n' "$(id -un)" "$(( $(date +%s) + 3600 ))" "$RELAY" | security -i >/dev/null
+v="$(job_read LEGACY)"; [ -z "$v" ] && ok "a job-less item is not served" || bad "legacy served"
+secret-grant --sweep >/dev/null 2>&1
+security find-generic-password -a "$(id -un)" -s LEGACY "$RELAY" >/dev/null 2>&1 && bad "legacy item survived --sweep" || ok "--sweep deletes a job-less item"
+
 echo "== main unlocked: the normal path is unchanged =="
 security unlock-keychain -p main-pw "$MAIN"
 [ "$(job_read DEMO)" = "$VALUE" ] && ok "DEMO from the main keychain" || bad "main read"
