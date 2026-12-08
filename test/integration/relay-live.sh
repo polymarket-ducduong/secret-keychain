@@ -102,7 +102,7 @@ security find-generic-password -a "$(id -un)" -s LEGACY "$RELAY" >/dev/null 2>&1
 printf 'add-generic-password -a "%s" -s UNTAGGED -w keep "%s"\n' "$(id -un)" "$RELAY" | security -i >/dev/null
 secret-grant --sweep >/dev/null 2>&1
 security find-generic-password -a "$(id -un)" -s UNTAGGED "$RELAY" >/dev/null 2>&1 && ok "--sweep leaves an item that is not a grant" || bad "--sweep deleted an untagged item"
-secret-grant --list 2>&1 | grep -q UNTAGGED && bad "--list shows an untagged item" || ok "--list shows grants only"
+grep -q UNTAGGED <<<"$(secret-grant --list 2>&1)" && bad "--list shows an untagged item" || ok "--list shows grants only"
 printf 'add-generic-password -a "job:job-a" -s NOTAGRANT -w keep "%s"\n' "$RELAY" | security -i >/dev/null
 secret-grant --revoke NOTAGRANT --to job-a >/dev/null 2>&1
 security find-generic-password -a "job:job-a" -s NOTAGRANT "$RELAY" >/dev/null 2>&1 && ok "--revoke --to leaves an item that is not a grant" || bad "--revoke --to deleted a non-grant item"
