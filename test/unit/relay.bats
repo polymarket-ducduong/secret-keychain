@@ -246,3 +246,13 @@ teardown() { teardown_secret_env; }
   [[ "$output" != *"s3cr3t"* ]] || false
 }
 
+@test "--reset keeps the unlock item when the relay cannot be deleted" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/bash\ncase "$1" in delete-keychain) exit 1 ;; delete-generic-password) echo deleted-item >> "%s/calls"; exit 0 ;; *) exit 0 ;; esac\n' "$BATS_TEST_TMPDIR" > "$BATS_TEST_TMPDIR/bin/security"
+  chmod +x "$BATS_TEST_TMPDIR/bin/security"
+  KCCTL_RELAY=unlocked PATH="$BATS_TEST_TMPDIR/bin:$PATH" run "$REPO/bin/secret-grant" --reset
+  [ "$status" -eq 1 ] || false
+  [[ "$output" == *"could not delete"* ]] || false
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ] || false
+}
+
