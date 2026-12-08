@@ -100,3 +100,16 @@ teardown() { teardown_secret_env; }
   [[ "$output" == *"secret-grant --sweep"* ]]
   [[ "$output" != *"set -euo"* ]]
 }
+
+@test "a grant must name the one dagu job it is for" {
+  run "$REPO/bin/secret-grant" API_KEY --for 7d
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--to <dag-name>"* ]]
+  run "$REPO/bin/secret-grant" API_KEY --to 'bad name;x'
+  [ "$status" -eq 64 ]
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to job-none
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"no DAG job-none"* ]]
+  run "$REPO/bin/secret-grant" --revoke --all --to job-a
+  [ "$status" -eq 64 ]
+}

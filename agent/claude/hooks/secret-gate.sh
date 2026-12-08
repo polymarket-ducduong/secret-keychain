@@ -5,7 +5,7 @@
 #   1. Mutations are human-only: secret-add / secret-paste / secret-rm /
 #      secret-load / secret-rotate, and granting (secret-grant NAME). The agent
 #      may only READ via $(secret NAME), list names with secret-list, and narrow
-#      grants with secret-grant --list / --revoke / --sweep.
+#      grants with secret-grant --list / --revoke [--to JOB] / --sweep.
 #   2. Inline secret-shaped strings in a command - force the $(secret NAME) form.
 #
 # COVERAGE - this is friction, not a wall:

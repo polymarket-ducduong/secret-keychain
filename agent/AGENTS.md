@@ -30,8 +30,8 @@ If a secret is missing, **ask the human to add it** - do not run `secret-add`.
 | `secret-add` / `secret-add-file` / `secret-paste` / `secret-rm` / `secret-rename` | ❌ no - human only |
 | `secret-config` (set autolock duration) | ❌ no - human only |
 | `secret-upgrade` (self-modify tooling) | ❌ no - human only |
-| `secret-grant NAME` (copy a secret out for unattended jobs) | ❌ no - human only |
-| `secret-grant --list` / `--revoke` / `--sweep` (only narrow what is granted) | ✅ yes |
+| `secret-grant NAME --to JOB` (copy a secret out for one dagu job) | ❌ no - human only |
+| `secret-grant --list` / `--revoke [--to JOB]` / `--sweep` (only narrow what is granted) | ✅ yes |
 | `echo`/`cat`/`tee` a secret value, or write it into a file | ❌ no |
 
 **Why `secret-config` is human-only.** Bumping the autolock from 5m to 1h
@@ -45,14 +45,15 @@ human to set it - the change is one line and they will see the prompt.
 the value). The human can review which secrets were fetched during a session,
 even when the cache was open. Treat this as the audit trail behind your
 ergonomics: longer caches don't hide your fetches. A read served from a relay
-grant adds a `via=relay` line, and `secret-grant` logs `grant=`, `revoke=`,
+grant adds a `via=relay to=JOB` line, a refused one `refused=relay`, and `secret-grant` logs `grant=`, `revoke=`,
 `expired=` and `relay-reset` lines with their time.
 
 **When the keychain is locked.** A headless run (`claude -p`, cron, launchd) does
-not get an unlock dialog: `secret NAME` reads a live relay grant if the human made
-one, and otherwise exits 75 at once with a hint. Report that and ask the human to
-grant the name (`secret-grant NAME --for 24h`) - never try to unlock the keychain
-yourself. An interactive Claude Code session (terminal, desktop or IDE - any `CLAUDE_CODE_ENTRYPOINT` but `sdk-*`) still
+not get an unlock dialog: `secret NAME` reads a live relay grant only when it runs
+inside the dagu job the human granted it to, and otherwise exits 75 at once with a
+hint. Report that and ask the human to grant the name to that job
+(`secret-grant NAME --to <dag-name> --for 24h`) - never try to unlock the keychain
+yourself, and never ask for a grant to a job the secret is not for. An interactive Claude Code session (terminal, desktop or IDE - any `CLAUDE_CODE_ENTRYPOINT` but `sdk-*`) still
 gets the dialog for the person at the desk.
 
 ## What's enforced vs. what's etiquette

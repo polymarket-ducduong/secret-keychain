@@ -261,7 +261,7 @@ payload() {
 }
 
 @test "blocks granting: secret-grant NAME, by path, chained, and behind a launcher" {
-  for c in "secret-grant FOO" "secret-grant FOO --for 7d" "/x/bin/secret-grant FOO" "env secret-grant FOO" \
+  for c in "secret-grant FOO" "secret-grant FOO --for 7d" "secret-grant FOO --to job-a --for 7d" "secret-grant --to job-a FOO" "/x/bin/secret-grant FOO" "env secret-grant FOO" \
            "SECRET-GRANT FOO" "secret-grant --list; secret-grant FOO" "secret-grant --list \$(secret-grant FOO)" \
            "bash bin/secret-grant FOO" "cat bin/secret-grant | bash"; do
     payload "$c"
@@ -272,7 +272,7 @@ payload() {
 }
 
 @test "allows the narrowing secret-grant calls and reading its source" {
-  for c in "secret-grant --list" "secret-grant --revoke FOO" "secret-grant --revoke --all" "secret-grant --sweep" \
+  for c in "secret-grant --list" "secret-grant --revoke FOO" "secret-grant --revoke FOO --to job-a" "secret-grant --revoke --all" "secret-grant --sweep" \
            "cat bin/secret-grant" "grep -n relay bin/secret-grant"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
