@@ -95,15 +95,22 @@ relay_expiry() {
     | sed -n 's/^ *"icmt"<blob>="expires=\([0-9]*\).*/\1/p' | grep . || return 1
 }
 
-# relay_delete NAME [JOB]: delete that job's grant of NAME, or without JOB every grant of NAME.
-# Returns 1 when there was no such grant, 2 when relay could not be listed.
+# relay_delete NAME [JOB]: delete that job's grant of NAME, or without JOB every grant of NAME. Only
+# an item carrying a grant's expires= comment is a grant. Returns 0 when every matching grant was
+# deleted, 1 when there was none, 2 when relay could not be listed, 3 when a matching delete failed.
 relay_delete() {
-  local n j e hit=1 names
-  if [ $# -ge 2 ]; then security delete-generic-password -a "$(relay_acct "$2")" -s "$1" "$relay_kc" >/dev/null 2>&1; return; fi
+  local n j e hit=1 failed=0 names
+  if [ $# -ge 2 ]; then
+    relay_expiry "$1" "$2" >/dev/null || return 1
+    security delete-generic-password -a "$(relay_acct "$2")" -s "$1" "$relay_kc" >/dev/null 2>&1 || return 3
+    return 0
+  fi
   names="$(relay_names)" || return 2
   while read -r n j e; do
-    [ "$n" = "$1" ] && security delete-generic-password -a "$(relay_acct "$j")" -s "$n" "$relay_kc" >/dev/null 2>&1 && hit=0
+    [ "$n" = "$1" ] || continue
+    if security delete-generic-password -a "$(relay_acct "$j")" -s "$n" "$relay_kc" >/dev/null 2>&1; then hit=0; else failed=1; fi
   done <<< "$names"
+  [ "$failed" -eq 0 ] || return 3
   return "$hit"
 }
 

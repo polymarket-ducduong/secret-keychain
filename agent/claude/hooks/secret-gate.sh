@@ -105,7 +105,12 @@ fi
 # A secret- name built by the shell - a brace, glob, comma, $ or backtick inside or right after it
 # (secret-{grant,x}, secret-gr${a}ant, secret-$(echo grant), {secret-grant,}, secret-grant${IFS})
 # - is a name no pattern here sees, so it is human-only unless one plain reader reads it.
-if [ "$human_only" -eq 0 ] && matches "$cmd" -iE '(^|[^A-Za-z0-9_])secret-[A-Za-z-]*[][{}*?$`,]|[{,]secret-' \
+# The same for a human-only suffix finished onto a prefix the shell builds ("$s"-grant,
+# se${X:-}cret-grant, $(echo secret)-rm). A prefix can still be built with no trace in the text
+# (an alias, a script file, eval of an encoded string): this gate is a guardrail for an agent that
+# follows its instructions, not a boundary - while the main keychain is unlocked, `security` reads it.
+built_suffix='[$})`][A-Za-z0-9_]*-(grant|add-file|add|paste|rm|rename|load|rotate|upgrade|config)([^A-Za-z0-9_-]|$)'
+if [ "$human_only" -eq 0 ] && matches "$cmd" -iE '(^|[^A-Za-z0-9_.-])secret-[A-Za-z-]*[][{}*?$`,]|[{,]secret-|'"$built_suffix" \
   && { [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E "$chain"; }; then
   echo '{"decision":"block","reason":"A secret- command name here is built by the shell (a brace, glob, comma, $ or backtick in or next to it), so the gate cannot tell which program runs; it is treated as human-only. Quotes are read through, so this also fires on prose inside a quoted argument (a commit message, a find -name pattern): rephrase it, or ask the user to run the command."}'
   exit 2

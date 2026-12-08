@@ -20,9 +20,8 @@ sec = ctypes.cdll.LoadLibrary(ctypes.util.find_library('Security') or '/System/L
 
 
 def path_of(name):
-    if '/' in name:
-        return name
-    base = os.path.expanduser('~/Library/Keychains/')
+    # macOS stores foo.keychain as foo.keychain-db; a bare name lives in ~/Library/Keychains.
+    base = '' if '/' in name else os.path.expanduser('~/Library/Keychains/')
     for cand in (name, name + '-db', name + '.keychain-db'):
         if os.path.exists(base + cand):
             return base + cand

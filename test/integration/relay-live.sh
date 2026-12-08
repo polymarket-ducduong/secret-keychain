@@ -101,6 +101,10 @@ printf 'add-generic-password -a "%s" -s UNTAGGED -w keep "%s"\n' "$(id -un)" "$R
 secret-grant --sweep >/dev/null 2>&1
 security find-generic-password -a "$(id -un)" -s UNTAGGED "$RELAY" >/dev/null 2>&1 && ok "--sweep leaves an item that is not a grant" || bad "--sweep deleted an untagged item"
 secret-grant --list 2>&1 | grep -q UNTAGGED && bad "--list shows an untagged item" || ok "--list shows grants only"
+printf 'add-generic-password -a "job:job-a" -s NOTAGRANT -w keep "%s"\n' "$RELAY" | security -i >/dev/null
+secret-grant --revoke NOTAGRANT --to job-a >/dev/null 2>&1
+security find-generic-password -a "job:job-a" -s NOTAGRANT "$RELAY" >/dev/null 2>&1 && ok "--revoke --to leaves an item that is not a grant" || bad "--revoke --to deleted a non-grant item"
+st="$(kcctl status "$HOME/Library/Keychains/$MAIN" 2>/dev/null)"; [ -n "$st" ] && ok "kcctl finds a keychain by path through its -db file" || bad "kcctl missed $MAIN by path"
 
 echo "== main unlocked: the normal path is unchanged =="
 security unlock-keychain -p main-pw "$MAIN"

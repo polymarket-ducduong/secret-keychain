@@ -275,13 +275,13 @@ payload() {
   for c in "se''cret-grant FOO --to job-a --for 1h" "\"secret-grant\" FOO" "secret\\-grant FOO" "secret-{grant,decoy} FOO" "/x/bin/secret-{grant,x} FOO" "\$'secret-grant' FOO" \
            "secret-gr*nt FOO" "se''cret-rm FOO" "secret-\$(echo grant) FOO" "secret-gran\$'t' FOO" "{secret-grant,} FOO" \
            "{secret-grant,FOO,--to,job-a}" "secret-grant\${IFS}FOO" "secret-gr\${a}ant FOO" "secret-gr\`\`ant FOO" \
-           "cat x =(secret-grant FOO --to job-a)" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "secret-\\
+           "cat x =(secret-grant FOO --to job-a)" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "s=secret; \"\$s\"-grant API_KEY --to job-a" "se\${UNSET_VAR:-}cret-grant FOO" "\$'secret-\\x67rant' FOO" "\$(echo secret)-rm FOO" "secret-\\
 grant FOO --to job-a"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
   done
-  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "secret-grant --list"; do
+  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "secret-grant --list"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }
