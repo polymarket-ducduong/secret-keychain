@@ -225,3 +225,12 @@ teardown() { teardown_secret_env; }
   run bash -c '. "$1/lib/relay.sh"; relay_job_ok() { :; }; relay_unlock() { :; }; relay_sweep() { return 1; }; relay_expiry() { echo 9999999999; }; security() { echo VALUE; }; relay_get API_KEY job-a 2>&1 >/dev/null' _ "$REPO"
   [[ "$output" == *"could not be removed"* ]] || false
 }
+
+@test "a sweep that loses a race for an expired grant is not a failure" {
+  run bash -c 'd=$2; . "$1/lib/relay.sh"; relay_names() { echo "API_KEY job-a 1"; }; relay_expiry() { if [ -e "$d/$2.gone" ]; then return 1; fi; echo 1; }; relay_delete() { : > "$d/job-a.gone"; return 3; }; relay_sweep; echo "rc=$?"' _ "$REPO" "$BATS_TEST_TMPDIR"
+  [[ "$output" == *"rc=0"* ]] || false
+  run bash -c '. "$1/lib/relay.sh"; relay_names() { echo "API_KEY job-a 1"; }; relay_expiry() { echo 1; }; relay_delete() { return 3; }; relay_sweep; echo "rc=$?"' _ "$REPO"
+  [[ "$output" == *"rc=1"* ]] || false
+  run bash -c '. "$1/lib/relay.sh"; relay_names() { echo "API_KEY job-a 1"; }; relay_expiry() { echo 1; }; relay_delete() { return 1; }; relay_sweep; echo "rc=$?"' _ "$REPO"
+  [[ "$output" == *"rc=0"* ]] || false
+}

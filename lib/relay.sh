@@ -139,7 +139,14 @@ relay_sweep() {
       if [ "$rc" -ne 0 ]; then [ "$rc" -eq 1 ] || failed=1; continue; fi
       [ "$e" -le "$now" ] || continue
     fi
-    if relay_delete "$n" "$j"; then printf '%s %s\n' "$n" "$j"; else failed=1; fi
+    rc=0; relay_delete "$n" "$j" || rc=$?
+    case "$rc" in
+      0) printf '%s %s\n' "$n" "$j" ;;
+      1) ;;   # another sweep or a revoke removed it first
+      *) # a failed delete is fine only if the item is gone now
+         rc=0; relay_expiry "$n" "$j" >/dev/null || rc=$?
+         [ "$rc" -eq 1 ] || failed=1 ;;
+    esac
   done <<< "$names"
   return "$failed"
 }
