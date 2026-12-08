@@ -6,7 +6,7 @@
 set -uo pipefail
 
 REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-MAIN="sk_relay_main_$$.keychain" STORE="sk_relay_store_$$.keychain" RELAY="sk_relay_$$.keychain"
+MAIN="sk_relay_main_$$.keychain" STORE="sk_relay_store_$$.keychain" RELAY="relay_sk_$$.keychain"
 export SECRET_KEYCHAIN="$MAIN" SECRET_RELAY_KEYCHAIN="$RELAY" SECRET_RELAY_PWSTORE="$STORE"
 SECRET_STATE_DIR="$(mktemp -d)"; export SECRET_STATE_DIR
 PATH="$REPO/bin:$PATH"

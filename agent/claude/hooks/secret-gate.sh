@@ -61,9 +61,16 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 
 # Quotes and backslashes are gone before bash runs a word (se''cret-x, "secret"-x, secret\-x all
 # run the same program), and a backslash-newline joins two lines into one word, so step 1 matches
-# a copy with the joins made and quotes and backslashes removed. $ starts a word too ($'...').
+# a copy with the joins made and quotes and backslashes removed. $'...' is decoded first, since
+# its escapes spell any name ($'secret-gr\x61nt'). $ starts a word too.
 cmd_raw="$cmd"
-cmd="$(printf '%s' "$cmd" | perl -0pe 's/\\\n//g; s/[\x27"\\]//g')"
+cmd="$(printf '%s' "$cmd" | perl -0pe '
+  BEGIN { sub ansi { my $s = shift;
+    $s =~ s/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c.|.)/
+      my $e = $1; $e =~ m{^[xuU]} ? chr(hex(substr($e, 1))) : $e =~ m{^[0-7]} ? chr(oct($e))
+      : $e =~ m{^c(.)} ? chr(ord(uc $1) ^ 64) : $e eq "n" ? "\n" : $e eq "t" ? "\t" : $e/ge;
+    return $s } }
+  s/\$\x27((?:[^\x27\\]|\\.)*)\x27/ansi($1)/ge; s/\\\n//g; s/[\x27"\\]//g')"
 # A chain runs a second command: ; & | ` < > $( and zsh's =( process substitution.
 chain='[;&|`<>]|\$\(|=\('
 
@@ -100,7 +107,8 @@ fi
 # - is a name no pattern here sees, so it is human-only unless one plain reader reads it.
 if [ "$human_only" -eq 0 ] && matches "$cmd" -iE '(^|[^A-Za-z0-9_])secret-[A-Za-z-]*[][{}*?$`,]|[{,]secret-' \
   && { [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E "$chain"; }; then
-  human_only=1
+  echo '{"decision":"block","reason":"A secret- command name here is built by the shell (a brace, glob, comma, $ or backtick in or next to it), so the gate cannot tell which program runs; it is treated as human-only. Quotes are read through, so this also fires on prose inside a quoted argument (a commit message, a find -name pattern): rephrase it, or ask the user to run the command."}'
+  exit 2
 fi
 if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|[:space:](`"'"'"'\\=/$])secret-grant'"$end"; then
   if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E "$chain" \

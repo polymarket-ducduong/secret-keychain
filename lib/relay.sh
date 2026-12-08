@@ -58,13 +58,13 @@ kcctl() {
 # reaches argv, where any process could read it.
 sec_q() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }
 
-# relay_kc_ok: the relay is a keychain of its own - never the source keychain, the login keychain or
-# the password store - because --reset deletes it and a sweep deletes items from it.
+# relay_kc_ok: the relay is a keychain of its own, named relay* - never the source, login or
+# password-store keychain or any other - because --reset deletes it and a sweep deletes items from it.
 relay_kc_ok() {
   local b p
   b="$(printf '%s' "${relay_kc##*/}" | tr '[:upper:]' '[:lower:]')"; p="$(printf '%s' "${relay_pwstore##*/}" | tr '[:upper:]' '[:lower:]')"
   b="${b%-db}"; b="${b%.keychain}"; p="${p%-db}"; p="${p%.keychain}"
-  [ -n "$b" ] && [ "$b" != "$__relay_src" ] && [ "$b" != login ] && [ "$b" != "$p" ] && [ "$b" != system ]
+  [[ "$b" == relay* ]] && [ "$b" != "$__relay_src" ] && [ "$b" != login ] && [ "$b" != "$p" ] && [ "$b" != system ]
 }
 
 # relay_unlock: 0 when relay is open (unlocking it if needed), 1 when it cannot be opened

@@ -143,7 +143,7 @@ teardown() { teardown_secret_env; }
 }
 
 @test "the relay may not be the source, login or password-store keychain" {
-  for kc in test.keychain login.keychain-db /Users/x/Library/Keychains/login.keychain-db LOGIN.KEYCHAIN-DB Test.Keychain; do
+  for kc in test.keychain login.keychain-db /Users/x/Library/Keychains/login.keychain-db LOGIN.KEYCHAIN-DB Test.Keychain work.keychain; do
     SECRET_RELAY_KEYCHAIN="$kc" run "$REPO/bin/secret-grant" --list
     [ "$status" -eq 64 ] || { echo "accepted $kc"; return 1; }
   done

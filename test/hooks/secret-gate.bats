@@ -275,7 +275,7 @@ payload() {
   for c in "se''cret-grant FOO --to job-a --for 1h" "\"secret-grant\" FOO" "secret\\-grant FOO" "secret-{grant,decoy} FOO" "/x/bin/secret-{grant,x} FOO" "\$'secret-grant' FOO" \
            "secret-gr*nt FOO" "se''cret-rm FOO" "secret-\$(echo grant) FOO" "secret-gran\$'t' FOO" "{secret-grant,} FOO" \
            "{secret-grant,FOO,--to,job-a}" "secret-grant\${IFS}FOO" "secret-gr\${a}ant FOO" "secret-gr\`\`ant FOO" \
-           "cat x =(secret-grant FOO --to job-a)" "secret-\\
+           "cat x =(secret-grant FOO --to job-a)" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "secret-\\
 grant FOO --to job-a"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
@@ -286,6 +286,13 @@ grant FOO --to job-a"; do
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }
   done
+}
+
+@test "a shell-built secret- name says why it was blocked" {
+  payload "find bin -name 'secret-*'"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ] || false
+  [[ "$output" == *"built by the shell"* ]] || false
 }
 
 @test "allows the narrowing secret-grant calls and reading its source" {
