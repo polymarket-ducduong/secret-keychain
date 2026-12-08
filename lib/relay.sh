@@ -123,7 +123,15 @@ relay_sweep() {
   while read -r n j e; do
     [ -n "$n" ] && [ "${e:-0}" -le "$now" ] || continue
     # The listing is a snapshot: a grant renewed since then is live again and stays.
-    if [ "$j" != - ]; then e="$(relay_expiry "$n" "$j")" || continue; [ "$e" -le "$now" ] || continue; fi
+    if [ "$j" != - ]; then
+      if ! e="$(relay_expiry "$n" "$j")"; then
+        # Gone since the listing (another sweep or a revoke) is fine; an unreadable item is a failure.
+        security find-generic-password -a "$(relay_acct "$j")" -s "$n" "$relay_kc" >/dev/null 2>&1
+        [ $? -eq 44 ] || failed=1
+        continue
+      fi
+      [ "$e" -le "$now" ] || continue
+    fi
     if relay_delete "$n" "$j"; then printf '%s %s\n' "$n" "$j"; else failed=1; fi
   done <<< "$names"
   return "$failed"

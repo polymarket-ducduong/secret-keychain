@@ -69,7 +69,7 @@ cmd="$(printf '%s' "$cmd" | perl -0pe '
     $s =~ s/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c.|.)/
       my $e = $1; $e =~ m{^[xuU]} ? chr(hex(substr($e, 1))) : $e =~ m{^[0-7]} ? chr(oct($e))
       : $e =~ m{^c(.)} ? chr(ord(uc $1) ^ 64) : $e eq "n" ? "\n" : $e eq "t" ? "\t" : $e/ge;
-    return $s } }
+    $s =~ s/\0.*//s; return $s } }
   s/\$\x27((?:[^\x27\\]|\\.)*)\x27/ansi($1)/ge; s/\\\n//g; s/[\x27"\\]//g')"
 # A chain runs a second command: ; & | ` < > $( and zsh's =( process substitution.
 chain='[;&|`<>]|\$\(|=\('
@@ -109,8 +109,10 @@ fi
 # se${X:-}cret-grant, $(echo secret)-rm). A prefix can still be built with no trace in the text
 # (an alias, a script file, eval of an encoded string): this gate is a guardrail for an agent that
 # follows its instructions, not a boundary - while the main keychain is unlocked, `security` reads it.
-built_suffix='[$})`][A-Za-z0-9_]*-(grant|add-file|add|paste|rm|rename|load|rotate|upgrade|config)([^A-Za-z0-9_-]|$)'
-if [ "$human_only" -eq 0 ] && matches "$cmd" -iE '(^|[^A-Za-z0-9_.-])secret-[A-Za-z-]*[][{}*?$`,]|[{,]secret-|'"$built_suffix" \
+# Both halves only count when "cret" appears somewhere, so $APP-config or a JSON "secret-id" key in an
+# unrelated command does not block.
+built='[$})`][A-Za-z0-9_]*(secret-|-(grant|add-file|add|paste|rm|rename|load|rotate|upgrade|config)([^A-Za-z0-9_-]|$))|[{,]secret-(grant|add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
+if [ "$human_only" -eq 0 ] && { matches "$cmd" -iE '(^|[^A-Za-z0-9_.-])secret-[A-Za-z-]*[][{}*?$`,]' || { matches "$cmd" -iE 'cret' && matches "$cmd" -iE "$built"; }; } \
   && { [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E "$chain"; }; then
   echo '{"decision":"block","reason":"A secret- command name here is built by the shell (a brace, glob, comma, $ or backtick in or next to it), so the gate cannot tell which program runs; it is treated as human-only. Quotes are read through, so this also fires on prose inside a quoted argument (a commit message, a find -name pattern): rephrase it, or ask the user to run the command."}'
   exit 2
