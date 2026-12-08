@@ -32,12 +32,15 @@ account="${account:-$(id -un)}"
 # ~/Library/Keychains adds a hash of that path, so /work/ai.keychain and /home/ai.keychain differ.
 __relay_raw="${keychain:-${SECRET_KEYCHAIN:-ai.keychain}}"
 __relay_raw="${__relay_raw#"$HOME/Library/Keychains/"}"; __relay_raw="${__relay_raw%-db}"
+# A relative path names a different file in each working directory, so it is made absolute first.
+case "$__relay_raw" in /*) ;; */*) __relay_raw="$PWD/${__relay_raw#./}" ;; esac
 __relay_src="${__relay_raw##*/}"; __relay_src="$(printf '%s' "$__relay_src" | tr '[:upper:]' '[:lower:]')"
 __relay_src="${__relay_src%-db}"; __relay_src="${__relay_src%.keychain}"
 __relay_id="$__relay_src"
 case "$__relay_raw" in */*) __relay_id="$__relay_src-$(printf '%s' "$__relay_raw" | cksum | cut -d' ' -f1)" ;; esac
 if [ "$__relay_id" = ai ]; then __relay_default=relay.keychain; else __relay_default="relay-$__relay_id.keychain"; fi
 relay_kc="${SECRET_RELAY_KEYCHAIN:-$__relay_default}"
+case "$relay_kc" in /*) ;; */*) relay_kc="$PWD/${relay_kc#./}" ;; esac
 relay_pwstore="${SECRET_RELAY_PWSTORE:-login.keychain-db}"
 # The unlock item is keyed by the relay exactly as named, so two relays never share one.
 if [ "$relay_kc" = relay.keychain ]; then relay_pw_service="secret-keychain-relay"

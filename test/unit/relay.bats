@@ -138,6 +138,13 @@ teardown() { teardown_secret_env; }
   [ "$a" != "$output" ] && [ "$a" != relay.keychain ] || { echo "same relay: $a $output"; false; }
   run env SECRET_KEYCHAIN=/work/ai.keychain-db bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$a" = "$output" ] || { echo "-db spelling got another relay: $a $output"; false; }
+  mkdir -p "$BATS_TEST_TMPDIR/d1" "$BATS_TEST_TMPDIR/d2"
+  run env SECRET_KEYCHAIN=./ai.keychain bash -c 'cd "$2" && . "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO" "$BATS_TEST_TMPDIR/d1"
+  a="$output"
+  run env SECRET_KEYCHAIN=./ai.keychain bash -c 'cd "$2" && . "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO" "$BATS_TEST_TMPDIR/d2"
+  [ "$a" != "$output" ] || { echo "relative path shared a relay: $a"; false; }
+  run env SECRET_RELAY_KEYCHAIN=x/relay-y.keychain bash -c 'cd "$2" && . "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO" "$BATS_TEST_TMPDIR/d1"
+  [ "$output" = "secret-keychain-relay:$BATS_TEST_TMPDIR/d1/x/relay-y.keychain" ] || false
   run env SECRET_KEYCHAIN="$HOME/Library/Keychains/ai.keychain-db" bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$output" = relay.keychain ] || false
   run env SECRET_RELAY_KEYCHAIN=/a/relay-x.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO"
