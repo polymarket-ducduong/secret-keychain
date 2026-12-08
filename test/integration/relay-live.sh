@@ -37,7 +37,7 @@ echo "== main locked, relay locked: a job still reads a granted name =="
 security lock-keychain "$MAIN"; security lock-keychain "$RELAY"
 [ "$(kcctl status "$MAIN")" = locked ] && ok "main is locked" || bad "main not locked"
 v="$(job_read DEMO)"; [ "$v" = "$VALUE" ] && ok "DEMO read via relay, value intact" || bad "relay read got '$v'"
-grep -q "DEMO via=relay" "$SECRET_STATE_DIR/secret-fetch.log" && ok "audit log says via=relay" || bad "audit"
+grep -E -q "secret=DEMO ppid=[0-9]+ pcomm=.* via=relay" "$SECRET_STATE_DIR/secret-fetch.log" && ok "audit log says via=relay" || bad "audit"
 
 echo "== no grant: fails at once instead of waiting on a dialog =="
 start=$(date +%s); job_read OTHER; rc=$?; took=$(( $(date +%s) - start ))
@@ -54,6 +54,9 @@ secret-grant OTHER --for 0m >/dev/null 2>&1
 security lock-keychain "$MAIN"
 job_read OTHER; rc=$?; [ "$rc" -eq 75 ] && ok "an expired grant is refused" || bad "expired rc=$rc"
 secret-grant --list 2>&1 | grep "^OTHER" >/dev/null && bad "expired grant not deleted on read" || ok "expired grant deleted on read"
+security unlock-keychain -p main-pw "$MAIN"; secret-grant OTHER --for 0m >/dev/null 2>&1; security lock-keychain "$MAIN"
+job_read DEMO >/dev/null
+security find-generic-password -a "$(id -un)" -s OTHER "$RELAY" >/dev/null 2>&1 && bad "reading DEMO left expired OTHER in relay" || ok "reading one grant deletes every expired one"
 secret-grant --revoke DEMO >/dev/null 2>&1
 job_read DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "revoked DEMO is refused" || bad "revoked rc=$rc"
 

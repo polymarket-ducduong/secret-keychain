@@ -52,12 +52,24 @@ relay_expiry() {
 
 relay_delete() { security delete-generic-password -a "$account" -s "$1" "$relay_kc" >/dev/null 2>&1; }
 
-# relay_get NAME: the value on stdout when a live grant exists. An expired grant is deleted.
+# relay_sweep: delete every expired grant; prints each name it removed. Relay must be open.
+relay_sweep() {
+  local now n e
+  now="$(date +%s)"
+  while read -r n e; do
+    [ -n "$n" ] && [ "${e:-0}" -le "$now" ] && relay_delete "$n" && printf '%s\n' "$n"
+  done <<< "$(relay_names || true)"
+  return 0
+}
+
+# relay_get NAME: the value on stdout when a live grant exists. Every read first deletes all
+# expired grants, so an expired copy does not outlive the next job that opens relay.
 relay_get() {
   local exp
   relay_unlock || return 1
+  relay_sweep >/dev/null
   exp="$(relay_expiry "$1")" || return 1
-  if [ "$exp" -le "$(date +%s)" ]; then relay_delete "$1"; return 1; fi
+  [ "$exp" -gt "$(date +%s)" ] || return 1
   security find-generic-password -a "$account" -s "$1" -w "$relay_kc" 2>/dev/null
 }
 
