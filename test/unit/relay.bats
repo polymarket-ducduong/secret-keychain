@@ -136,6 +136,8 @@ teardown() { teardown_secret_env; }
   a="$output"
   run env SECRET_KEYCHAIN=/home/ai.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$a" != "$output" ] && [ "$a" != relay.keychain ] || { echo "same relay: $a $output"; false; }
+  run env SECRET_KEYCHAIN=/work/ai.keychain-db bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
+  [ "$a" = "$output" ] || { echo "-db spelling got another relay: $a $output"; false; }
   run env SECRET_KEYCHAIN="$HOME/Library/Keychains/ai.keychain-db" bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$output" = relay.keychain ] || false
   run env SECRET_RELAY_KEYCHAIN=/a/relay-x.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO"
@@ -197,4 +199,22 @@ teardown() { teardown_secret_env; }
   [[ "$output" == *"rc=2"* ]] || false
   run bash -c 'code=$2; . "$1/lib/relay.sh"; security() { return "$code"; }; relay_delete API_KEY job-a; echo "rc=$?"' _ "$REPO" 44
   [[ "$output" == *"rc=1"* ]] || false
+}
+
+@test "a namespaced name can be granted; a job inside a dagu project is never served" {
+  run bash -c '. "$1/lib/relay.sh"; relay_name_ok shared/app-key && echo ok' _ "$REPO"
+  [ "$output" = ok ] || false
+  run bash -c '. "$1/lib/relay.sh"; relay_name_ok "/lead" || echo refused' _ "$REPO"
+  [ "$output" = refused ] || false
+  run env DAG_NAME=job-a DAGU_PROJECT=team bash -c '. "$1/lib/relay.sh"; ps() { echo dagu; }; relay_caller; echo "rc=$?"' _ "$REPO"
+  [[ "$output" == *"rc=1"* ]] || false
+  run env DAG_NAME=job-a bash -c '. "$1/lib/relay.sh"; ps() { echo dagu; }; relay_caller; echo " rc=$?"' _ "$REPO"
+  [[ "$output" == "job-a rc=0" ]] || false
+}
+
+@test "a failed automatic sweep warns on stderr and leaves stdout alone" {
+  run bash -c '. "$1/lib/relay.sh"; relay_job_ok() { :; }; relay_unlock() { :; }; relay_sweep() { return 1; }; relay_expiry() { echo 9999999999; }; security() { echo VALUE; }; relay_get API_KEY job-a 2>/dev/null' _ "$REPO"
+  [ "$output" = VALUE ] || false
+  run bash -c '. "$1/lib/relay.sh"; relay_job_ok() { :; }; relay_unlock() { :; }; relay_sweep() { return 1; }; relay_expiry() { echo 9999999999; }; security() { echo VALUE; }; relay_get API_KEY job-a 2>&1 >/dev/null' _ "$REPO"
+  [[ "$output" == *"could not be removed"* ]] || false
 }

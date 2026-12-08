@@ -86,7 +86,7 @@ names='secret-(add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
 # A trailing backslash continues the command on the next line, so it ends a name too.
 end='([[:space:];&|<>)`"'"'"'\\]|$)'
 # = starts a word too: git -c core.pager=NAME and rg --pre=NAME run NAME.
-bare='(^|[;&|[:space:](`"'"'"'\\=$])'"$names$end"
+bare='(^|[;&|<>[:space:](`"'"'"'\\=$])'"$names$end"
 # Only verbs that never run a program named in their arguments - git (-c core.pager),
 #    rg (--pre), less and bat (pagers) can, so they are not readers.
 readers='^[[:space:]]*(cat|head|tail|grep|ls|wc|file|stat|diff|shellcheck)([[:space:]]|$)'
@@ -119,7 +119,7 @@ if [ "$human_only" -eq 0 ] && { matches "$cmd" -iE '(^|[^A-Za-z0-9_.-])secret-[A
   echo '{"decision":"block","reason":"A secret- command name here is built by the shell (a brace, glob, comma, $ or backtick in or next to it), so the gate cannot tell which program runs; it is treated as human-only. Quotes are read through, so this also fires on prose inside a quoted argument (a commit message, a find -name pattern): rephrase it, or ask the user to run the command."}'
   exit 2
 fi
-if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|[:space:](`"'"'"'\\=/$])secret-grant'"$end"; then
+if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|<>[:space:](`"'"'"'\\=/$])secret-grant'"$end"; then
   if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E "$chain" \
     || ! { matches "$cmd" -E '^[[:space:]]*secret-grant[[:space:]]+--(list|sweep|revoke)([[:space:]]|$)' || matches "$cmd" -E "$readers"; }; then
     echo '{"decision":"block","reason":"secret-grant is human-only: granting copies a secret out of the main keychain for unattended jobs. The agent may run secret-grant --list, --revoke or --sweep, which only narrow what is granted. Ask the user to run the grant."}'

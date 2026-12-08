@@ -31,7 +31,7 @@ account="${account:-$(id -un)}"
 # Names compare lower-cased: macOS file names are case-insensitive. A source given by a path outside
 # ~/Library/Keychains adds a hash of that path, so /work/ai.keychain and /home/ai.keychain differ.
 __relay_raw="${keychain:-${SECRET_KEYCHAIN:-ai.keychain}}"
-__relay_raw="${__relay_raw#"$HOME/Library/Keychains/"}"
+__relay_raw="${__relay_raw#"$HOME/Library/Keychains/"}"; __relay_raw="${__relay_raw%-db}"
 __relay_src="${__relay_raw##*/}"; __relay_src="$(printf '%s' "$__relay_src" | tr '[:upper:]' '[:lower:]')"
 __relay_src="${__relay_src%-db}"; __relay_src="${__relay_src%.keychain}"
 __relay_id="$__relay_src"
@@ -87,7 +87,7 @@ relay_acct() { if [ "$1" = - ]; then printf '%s' "$account"; else printf 'job:%s
 relay_job_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; }
 
 # relay_name_ok NAME: a secret name that a space-separated listing can carry and no glob expands.
-relay_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; }
+relay_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ ]]; }
 
 # relay_expiry NAME JOB: prints the grant's expiry epoch. Returns 1 when there is no such grant (not
 # found, exit 44, or an item with no expiry) and 2 when the lookup itself failed, so a caller never
@@ -147,7 +147,7 @@ relay_get() {
   local exp
   relay_job_ok "$2" || return 1
   relay_unlock || return 1
-  relay_sweep >/dev/null || true
+  relay_sweep >/dev/null || printf 'secret: some expired grants in %s could not be removed - run %s --sweep\n' "$relay_kc" "secret-grant" >&2
   exp="$(relay_expiry "$1" "$2")" || return 1
   [ "$exp" -gt "$(date +%s)" ] || return 1
   security find-generic-password -a "$(relay_acct "$2")" -s "$1" -w "$relay_kc" 2>/dev/null
@@ -174,6 +174,8 @@ relay_names() {
 relay_caller() {
   local pid="$PPID" n=0 c
   [ -n "${DAG_NAME:-}" ] && relay_job_ok "$DAG_NAME" || return 1
+  # Same-named DAGs in two dagu projects share DAG_NAME; a grant names no project, so it serves neither.
+  [ -z "${DAGU_PROJECT:-}" ] || return 1
   while [ -n "$pid" ] && [ "$pid" -gt 1 ] && [ "$n" -lt 32 ]; do
     c="$(ps -o comm= -p "$pid" 2>/dev/null)" || return 1
     [ "${c##*/}" = dagu ] && { printf '%s' "$DAG_NAME"; return 0; }
