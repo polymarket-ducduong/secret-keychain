@@ -196,7 +196,8 @@ A locked keychain answers a read with an unlock dialog, and a scheduled job wait
 ```sh
 secret-grant LINEAR_API_KEY --to job-linear-sync --for 7d   # reads the main keychain (unlock it if asked)
 secret-grant --list                                         # name, job and expiry, never values
-secret-grant --revoke LINEAR_API_KEY --to job-linear-sync   # one job's grant; without --to, every job's; or --revoke --all
+secret-grant --revoke LINEAR_API_KEY --to job-linear-sync   # one job's grant; without --to, every job's
+secret-grant --revoke --to job-linear-sync                  # every grant to one job; or --revoke --all
 ```
 
 How it works:

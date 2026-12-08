@@ -83,6 +83,12 @@ security find-generic-password -a job:job-b -s OTHER "$RELAY" >/dev/null 2>&1 &&
 secret-grant --revoke DEMO --to job-a >/dev/null 2>&1
 job_read_as job-a DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "DEMO revoked from job-a is refused to job-a" || bad "revoked rc=$rc"
 [ "$(job_read_as job-b DEMO)" = "$VALUE" ] && ok "job-b keeps its own grant of DEMO" || bad "job-b lost DEMO"
+security unlock-keychain -p main-pw "$MAIN"; secret-grant OTHER --to job-b --for 1h >/dev/null 2>&1; security lock-keychain "$MAIN"
+out="$(secret-grant --revoke --to job-b 2>&1)"
+case "$out" in *"revoked DEMO from job-b"*"revoked OTHER from job-b"*) ok "--revoke --to JOB removes every grant to that job" ;; *) bad "--revoke --to: $out" ;; esac
+job_read_as job-b OTHER >/dev/null; rc=$?; [ "$rc" -eq 75 ] && ok "after --revoke --to job-b, job-b reads nothing" || bad "job-b still reads rc=$rc"
+out="$(secret-grant --revoke --to job-b 2>&1)"; case "$out" in *"no grants to revoke to job-b"*) ok "a second --revoke --to finds none, from relay" ;; *) bad "second revoke: $out" ;; esac
+security unlock-keychain -p main-pw "$MAIN"; secret-grant DEMO --to job-b --for 1h >/dev/null 2>&1; security lock-keychain "$MAIN"
 secret-grant --revoke DEMO >/dev/null 2>&1
 job_read_as job-b DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "--revoke NAME removes every job's grant" || bad "revoke all jobs rc=$rc"
 

@@ -103,5 +103,5 @@ waits for your approval.
 
 The `$(secret NAME)`-only discipline is agent-neutral. Any agent that supports
 pre-execution command hooks or a command allow/deny list can reproduce the two
-layers: deny `secret-add`/`secret-add-file`/`secret-paste`/`secret-rm`/`secret-rename`, allow `secret`/`secret-list`,
+layers: deny `secret-add`/`secret-add-file`/`secret-paste`/`secret-rm`/`secret-rename`/`secret-rotate`/`secret-load`/`secret-config`/`secret-upgrade` and granting (`secret-grant NAME --to JOB`), allow `secret`/`secret-list` and `secret-grant --list`/`--revoke`/`--sweep`,
 and reject commands carrying inline secret-shaped strings.

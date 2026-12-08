@@ -110,6 +110,14 @@ teardown() { teardown_secret_env; }
   SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to job-none
   [ "$status" -eq 64 ]
   [[ "$output" == *"no DAG job-none"* ]]
-  run "$REPO/bin/secret-grant" --revoke --all --to job-a
+  run "$REPO/bin/secret-grant" --revoke --all FOO
   [ "$status" -eq 64 ]
+  run "$REPO/bin/secret-grant" --revoke
+  [ "$status" -eq 64 ]
+}
+
+@test "--revoke --to JOB with a relay that cannot be opened is never a blind 'none'" {
+  KCCTL_RELAY=locked KCCTL_PWSTORE=locked run "$REPO/bin/secret-grant" --revoke --to job-a
+  [ "$status" -eq 75 ]
+  [[ "$output" != *"no grants"* ]]
 }
