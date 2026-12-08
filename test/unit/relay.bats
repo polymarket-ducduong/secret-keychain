@@ -89,8 +89,8 @@ teardown() { teardown_secret_env; }
 }
 
 @test "no relay at all: list, revoke and sweep report nothing to do and succeed" {
-  run "$REPO/bin/secret-grant" --list;           [ "$status" -eq 0 ]; [[ "$output" == *"no grants"* ]]
-  run "$REPO/bin/secret-grant" --revoke --all;   [ "$status" -eq 0 ]; [[ "$output" == *"no grants to revoke"* ]]
+  run "$REPO/bin/secret-grant" --list;           [ "$status" -eq 0 ]; [[ "$output" == *"no grants"* ]] || false
+  run "$REPO/bin/secret-grant" --revoke --all;   [ "$status" -eq 0 ]; [[ "$output" == *"no grants to revoke"* ]] || false
   run "$REPO/bin/secret-grant" --sweep;          [ "$status" -eq 0 ]
 }
 
