@@ -281,7 +281,7 @@ grant FOO --to job-a"; do
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
   done
-  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "kubectl get secret app \$APP-config -o yaml" "kubectl get configmap \${APP}-config" "kubectl get secrets -o name | grep \${APP}-config" "cp app.conf \$HOME-config.bak" "aws secretsmanager get-secret-value --secret-id \$ENV-config" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list"; do
+  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "kubectl get secret app \$APP-config -o yaml" "kubectl get configmap \${APP}-config" "kubectl get secrets -o name | grep \${APP}-config" "kubectl create secret generic db --from-literal=DB_SECRET=x -n \$APP-config" "cp app.conf \$HOME-config.bak" "aws secretsmanager get-secret-value --secret-id \$ENV-config" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }

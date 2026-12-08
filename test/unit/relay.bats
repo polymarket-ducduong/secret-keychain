@@ -169,6 +169,10 @@ teardown() { teardown_secret_env; }
   SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to nightly --for 1h
   [ "$status" -eq 64 ] || false
   [[ "$output" == *"--to linear-sync"* ]] || false
+  printf -- '---\nname: linear-sync\nsteps: []\n---\nname: child\n' > "$BATS_TEST_TMPDIR/opener.yaml"
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to opener --for 1h
+  [ "$status" -eq 64 ] || false
+  [[ "$output" == *"--to linear-sync"* ]] || false
   SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to linear-sync --for 1h
   [[ "$output" != *"no DAG"* ]] || false
 }
