@@ -15,9 +15,9 @@ teardown() { teardown_secret_env; }
 @test "locked keychain, no grant, no terminal: exit 75 at once with the grant hint" {
   KCCTL_MAIN=locked run secret API_KEY < /dev/null
   [ "$status" -eq 75 ]
-  [[ "$output" == *"has no relay grant"* ]]
-  [[ "$output" == *"secret-grant API_KEY"* ]]
-  [[ "$output" != *"s3cr3t"* ]]
+  [[ "$output" == *"has no relay grant"* ]] || false
+  [[ "$output" == *"secret-grant API_KEY"* ]] || false
+  [[ "$output" != *"s3cr3t"* ]] || false
 }
 
 @test "locked keychain with SECRET_PROMPT=1: falls through to the keychain read" {
@@ -52,8 +52,8 @@ teardown() { teardown_secret_env; }
   printf '#!/bin/bash\nexit 127\n' > "$BATS_TEST_TMPDIR/nopy"; chmod +x "$BATS_TEST_TMPDIR/nopy"
   SECRET_KCCTL="$BATS_TEST_TMPDIR/nopy" run "$REPO/bin/secret-grant" --list
   [ "$status" -eq 69 ]
-  [[ "$output" == *"needs python3"* ]]
-  [[ "$output" != *"is locked"* ]]
+  [[ "$output" == *"needs python3"* ]] || false
+  [[ "$output" != *"is locked"* ]] || false
 }
 
 @test "locked keychain in a Claude desktop session: the dialog stays" {
@@ -64,13 +64,13 @@ teardown() { teardown_secret_env; }
 
 @test "secret-grant --for parses before or after the names, and refuses a missing value" {
   run "$REPO/bin/secret-grant" --for 7d API_KEY
-  [[ "$output" != *"unknown option"* ]]
+  [[ "$output" != *"unknown option"* ]] || false
   run "$REPO/bin/secret-grant" API_KEY --for
   [ "$status" -eq 64 ]
-  [[ "$output" == *"--for needs a duration"* ]]
+  [[ "$output" == *"--for needs a duration"* ]] || false
   run "$REPO/bin/secret-grant" --for 7d
   [ "$status" -eq 64 ]
-  [[ "$output" == *"name at least one secret"* ]]
+  [[ "$output" == *"name at least one secret"* ]] || false
   run "$REPO/bin/secret-grant" --bogus
   [ "$status" -eq 64 ]
 }
@@ -80,12 +80,12 @@ teardown() { teardown_secret_env; }
     # shellcheck disable=SC2086
     KCCTL_RELAY=locked KCCTL_PWSTORE=locked run "$REPO/bin/secret-grant" $cmd
     [ "$status" -eq 75 ] || { echo "$cmd -> $status: $output"; false; }
-    [[ "$output" == *"is locked - unlock it and retry"* ]]
-    [[ "$output" != *"no grants"* ]]
+    [[ "$output" == *"is locked - unlock it and retry"* ]] || false
+    [[ "$output" != *"no grants"* ]] || false
   done
   KCCTL_RELAY=locked KCCTL_PWSTORE=unlocked run "$REPO/bin/secret-grant" --revoke API_KEY
   [ "$status" -eq 75 ]
-  [[ "$output" == *"cannot be opened from its item"* ]]
+  [[ "$output" == *"cannot be opened from its item"* ]] || false
 }
 
 @test "no relay at all: list, revoke and sweep report nothing to do and succeed" {
@@ -97,27 +97,45 @@ teardown() { teardown_secret_env; }
 @test "--help prints the header comment and no code" {
   run "$REPO/bin/secret-grant" --help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"secret-grant --sweep"* ]]
-  [[ "$output" != *"set -euo"* ]]
+  [[ "$output" == *"secret-grant --sweep"* ]] || false
+  [[ "$output" != *"set -euo"* ]] || false
 }
 
 @test "a grant must name the one dagu job it is for" {
   run "$REPO/bin/secret-grant" API_KEY --for 7d
   [ "$status" -eq 64 ]
-  [[ "$output" == *"--to <dag-name>"* ]]
+  [[ "$output" == *"--to <dag-name>"* ]] || false
   run "$REPO/bin/secret-grant" API_KEY --to 'bad name;x'
   [ "$status" -eq 64 ]
   SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to job-none
   [ "$status" -eq 64 ]
-  [[ "$output" == *"no DAG job-none"* ]]
+  [[ "$output" == *"no DAG job-none"* ]] || false
   run "$REPO/bin/secret-grant" --revoke --all FOO
   [ "$status" -eq 64 ]
   run "$REPO/bin/secret-grant" --revoke
   [ "$status" -eq 64 ]
 }
 
+@test "--to accepts a DAG by its name: field, not only its file name" {
+  printf 'name: parent\nsteps: []\n---\nname: "child-job"\nsteps: []\n' > "$BATS_TEST_TMPDIR/parent.yaml"
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to child-job --for 1h
+  [[ "$output" != *"no DAG"* ]] || false
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to child --for 1h
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"no DAG child"* ]] || false
+}
+
+@test "--for reads digits as base 10, never octal" {
+  touch "$BATS_TEST_TMPDIR/job-a.yaml"
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" SECRET_GRANT_MAX_HOURS=200 run "$REPO/bin/secret-grant" API_KEY --to job-a --for 010d
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"over the 200h limit"* ]] || false
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to job-a --for 08h
+  [[ "$output" != *"--for takes"* ]] || false
+}
+
 @test "--revoke --to JOB with a relay that cannot be opened is never a blind 'none'" {
   KCCTL_RELAY=locked KCCTL_PWSTORE=locked run "$REPO/bin/secret-grant" --revoke --to job-a
   [ "$status" -eq 75 ]
-  [[ "$output" != *"no grants"* ]]
+  [[ "$output" != *"no grants"* ]] || false
 }
