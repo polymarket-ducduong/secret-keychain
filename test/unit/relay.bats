@@ -239,3 +239,10 @@ teardown() { teardown_secret_env; }
   run bash -c '. "$1/lib/relay.sh"; relay_names() { echo "API_KEY job-a 1"; }; relay_expiry() { echo 1; }; relay_delete() { return 1; }; relay_sweep; echo "rc=$?"' _ "$REPO"
   [[ "$output" == *"rc=0"* ]] || false
 }
+
+@test "a dagu step with a terminal or interactive entrypoint still takes the relay path" {
+  KCCTL_MAIN=locked DAG_NAME=job-a CLAUDE_CODE_ENTRYPOINT=cli run secret API_KEY < /dev/null
+  [ "$status" -eq 75 ] || false
+  [[ "$output" != *"s3cr3t"* ]] || false
+}
+
