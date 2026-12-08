@@ -1,0 +1,8 @@
+#!/bin/bash
+# Hermetic stand-in for lib/kcctl.py (SECRET_KCCTL). The main keychain reports $KCCTL_MAIN
+# (default unlocked); any other keychain does not exist, so there is never a relay to open.
+set -eu
+case "${1:-}" in
+  status) if [ "${2:-}" = "${SECRET_KEYCHAIN:-}" ]; then echo "${KCCTL_MAIN:-unlocked}"; else exit 2; fi ;;
+  *) exit 1 ;;
+esac

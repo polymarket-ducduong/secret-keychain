@@ -14,6 +14,7 @@ setup_secret_env() {
   export SECRET_CLIP=""
   SECRET_STATE_DIR="$(mktemp -d)"
   export SECRET_STATE_DIR
+  export SECRET_KCCTL="$REPO/test/stubs/kcctl"
   PATH="$REPO/test/stubs:$REPO/bin:$PATH"
   export PATH
 }

@@ -5,6 +5,13 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- `secret-grant NAME... --for <n>m|h|d` grants named secrets to unattended jobs: each value is copied into `relay.keychain`, whose random password lives in the login keychain, with an expiry. While the main keychain is locked, `secret` serves a live grant from it without a dialog. `--list`, `--revoke NAME|--all`, `--sweep` and `--reset` manage grants. Granting is human-only in `secret-gate.sh`; the narrowing calls stay open to the agent.
+- `lib/kcctl.py`: reads a keychain's lock state and unlocks or creates one through the Security framework, with the password on stdin rather than in argv.
+
+### Changed
+- `secret` no longer waits on an unlock dialog when no person is there. On a locked keychain with no relay grant and stdin not a terminal, it exits 75 at once with a hint; `SECRET_PROMPT=1` restores the dialog.
+
 ### Fixed
 - `secret-gate.sh` and `secret-gate-write.sh` no longer let a call through when they
   cannot run. Missing `jq`, an unreadable payload, or a crash part-way through used to

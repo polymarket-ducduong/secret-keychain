@@ -72,6 +72,8 @@ To upgrade later, run `secret-upgrade` for the newest release or `secret-upgrade
 | Set up the keychain (first run) | `secret-init` |
 | Change the autolock duration | `secret-config <duration>` |
 | Show the current autolock duration | `secret-config --show` |
+| Let unattended jobs read named secrets while the keychain is locked | `secret-grant NAME --for 24h` |
+| See, revoke or clean up those grants | `secret-grant --list`, `--revoke NAME`, `--sweep` |
 | Upgrade to the latest version | `secret-upgrade` |
 
 That's the entire surface. Everything below is just recipes for the middle column.
@@ -186,6 +188,27 @@ Every `secret <NAME>` fetch is also appended to
 `~/.claude/state/secret-fetch.log` (name, parent PID, parent command - **never
 the value**). The append is best-effort; a failed log write never breaks the
 fetch.
+
+### …let a scheduled job read a secret while the keychain is locked?
+
+A locked keychain answers a read with an unlock dialog, and a cron or launchd job waits on it until someone clicks. Grant the job the names it needs instead:
+
+```sh
+secret-grant LINEAR_API_KEY GITHUB_TOKEN --for 7d   # reads the main keychain (unlock it if asked)
+secret-grant --list                                 # names and expiry, never values
+secret-grant --revoke GITHUB_TOKEN                  # or --revoke --all
+```
+
+How it works:
+
+- A grant copies each value into a second keychain, `relay.keychain`, with its expiry in the item comment. It holds nothing else.
+- `relay.keychain` has a random password, kept in your login keychain and readable by `/usr/bin/security` without a dialog while you are logged in. Your main keychain's password is never stored anywhere.
+- When the main keychain is locked, `secret NAME` serves a live grant from `relay.keychain`, unlocking it if needed, and logs `via=relay` in the audit log. Without a grant it exits 75 at once instead of opening a dialog. This only applies when stdin is not a terminal: typed at a prompt, it still asks you to unlock. Set `SECRET_PROMPT=1` to keep the dialog in a script.
+- An expired grant is deleted the next time it is read, and by `secret-grant --sweep`, which is safe to schedule. Grants last at most 30 days (`SECRET_GRANT_MAX_HOURS`).
+- A grant is a copy: after rotating a secret, grant it again. `secret-grant --reset` removes the relay keychain and its password item.
+- Granting is human-only in the agent gate; `--list`, `--revoke` and `--sweep` only narrow what is granted, so an agent may run them.
+
+What it does not do: it is no wall against other programs running as you. Any of them can read a live grant with `security`, just as they can read the main keychain while it is unlocked. What a grant limits is which secrets stay readable while you are away, and for how long.
 
 ### …upgrade to the latest version?
 

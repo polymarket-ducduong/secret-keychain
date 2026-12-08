@@ -30,6 +30,7 @@ bats test/integration/scenarios.bats
 if [ "${RUN_LIVE:-}" = "1" ]; then
   echo "== integration (live) =="
   bash test/integration/live.sh
+  bash test/integration/relay-live.sh
 else
   echo "== integration (live) - skipped (set RUN_LIVE=1 to run) =="
 fi

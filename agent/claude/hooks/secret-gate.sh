@@ -83,6 +83,15 @@ elif matches "$cmd" -iE "/$names$end"; then
     human_only=1
   fi
 fi
+# secret-grant copies values out of the main keychain, so granting is human-only too - but its
+# --list, --revoke and --sweep only narrow what is granted, and stay open to one plain call.
+if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|[:space:](`"'"'"'\\=/])secret-grant'"$end"; then
+  if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E '[;&|`<>]|\$\(' \
+    || ! { matches "$cmd" -E '^[[:space:]]*secret-grant[[:space:]]+--(list|sweep|revoke)([[:space:]]|$)' || matches "$cmd" -E "$readers"; }; then
+    echo '{"decision":"block","reason":"secret-grant is human-only: granting copies a secret out of the main keychain for unattended jobs. The agent may run secret-grant --list, --revoke or --sweep, which only narrow what is granted. Ask the user to run the grant."}'
+    exit 2
+  fi
+fi
 if [ "$human_only" -eq 1 ]; then
   echo '{"decision":"block","reason":"secret-add / secret-paste / secret-rm / secret-rename / secret-load / secret-rotate / secret-upgrade / secret-config are human-only. The agent may only read secrets via $(secret NAME) or list names with secret-list. secret-config (cache duration) is human-only because longer caches widen the agent blast radius. Ask the user to make the change."}'
   exit 2

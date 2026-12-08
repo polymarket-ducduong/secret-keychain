@@ -259,3 +259,23 @@ payload() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "blocks granting: secret-grant NAME, by path, chained, and behind a launcher" {
+  for c in "secret-grant FOO" "secret-grant FOO --for 7d" "/x/bin/secret-grant FOO" "env secret-grant FOO" \
+           "SECRET-GRANT FOO" "secret-grant --list; secret-grant FOO" "secret-grant --list \$(secret-grant FOO)" \
+           "bash bin/secret-grant FOO" "cat bin/secret-grant | bash"; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+    [[ "$output" == *"secret-grant is human-only"* ]]
+  done
+}
+
+@test "allows the narrowing secret-grant calls and reading its source" {
+  for c in "secret-grant --list" "secret-grant --revoke FOO" "secret-grant --revoke --all" "secret-grant --sweep" \
+           "cat bin/secret-grant" "grep -n relay bin/secret-grant"; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "not allowed: $c ($output)"; return 1; }
+  done
+}
