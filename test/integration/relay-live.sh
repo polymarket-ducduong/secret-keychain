@@ -46,6 +46,8 @@ start=$(date +%s); job_read OTHER; rc=$?; took=$(( $(date +%s) - start ))
 echo "== login stand-in locked: relay cannot open, still no dialog =="
 security lock-keychain "$RELAY"; security lock-keychain "$STORE"
 job_read DEMO; rc=$?; [ "$rc" -eq 75 ] && ok "DEMO exits 75 when relay cannot be opened" || bad "rc=$rc"
+out="$(secret-grant DEMO --for 1h < /dev/null 2>&1)"
+case "$out" in *"is locked - unlock it"*) case "$out" in *--reset*) bad "grant suggests --reset for a locked store" ;; *) ok "grant says unlock the store, not --reset" ;; esac ;; *) bad "grant on a locked store: $out" ;; esac
 security unlock-keychain -p store-pw "$STORE"
 
 echo "== expiry and revoke =="
