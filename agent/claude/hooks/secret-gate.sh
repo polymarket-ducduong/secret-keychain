@@ -114,14 +114,17 @@ fi
 # command does not block, while s=secret; "$s"-grant and $(echo secret)-rm still do.
 cret_seen="$(printf '%s' "$cmd" | perl -pe 's/(?<![A-Za-z0-9_=-])secrets?(?=\s|$)//gi; s/secretsmanager//gi; s/[A-Za-z0-9]*_secrets?(?:_[A-Za-z0-9_]*)?(?![A-Za-z0-9_-])//gi; s/(?<![A-Za-z0-9_-])secrets?_[A-Za-z0-9_]+(?![A-Za-z0-9_-])//gi; s/[A-Za-z0-9_]*-secret[A-Za-z0-9_-]*//gi')"
 built='[$})`][A-Za-z0-9_]*(secret-|-(grant|add-file|add|paste|rm|rename|load|rotate|upgrade|config)([^A-Za-z0-9_-]|$))|[{,]secret-(grant|add-file|add|paste|rm|rename|load|rotate|upgrade|config)'
-if [ "$human_only" -eq 0 ] && { matches "$cmd" -iE '(^|[^A-Za-z0-9_.-])secret-[A-Za-z-]*[][{}*?$`,]' || { matches "$cret_seen" -iE 'cret' && matches "$cmd" -iE "$built"; }; } \
+# A built suffix naming a command that grants, deletes or replaces a secret blocks with no "cret" in
+# sight (X=secr; ${X}et-grant): those suffixes are rare in ordinary names, unlike -config or -add.
+strong='[$})`][A-Za-z0-9_]*-(grant|add-file|paste|rm|rename|rotate|upgrade)([^A-Za-z0-9_-]|$)'
+if [ "$human_only" -eq 0 ] && { matches "$cmd" -iE '(^|[^A-Za-z0-9_.-])secret-[A-Za-z-]*[][{}*?$`,]' || matches "$cmd" -iE "$strong" || { matches "$cret_seen" -iE 'cret' && matches "$cmd" -iE "$built"; }; } \
   && { [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E "$chain"; }; then
   echo '{"decision":"block","reason":"A secret- command name here is built by the shell (a brace, glob, comma, $ or backtick in or next to it), so the gate cannot tell which program runs; it is treated as human-only. Quotes are read through, so this also fires on prose inside a quoted argument (a commit message, a find -name pattern): rephrase it, or ask the user to run the command."}'
   exit 2
 fi
 if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|<>[:space:](`"'"'"'\\=/$])secret-grant'"$end"; then
   if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E "$chain" \
-    || ! { matches "$cmd" -E '^[[:space:]]*secret-grant[[:space:]]+--(list|sweep|revoke)([[:space:]]|$)' || matches "$cmd" -E "$readers"; }; then
+    || ! { matches "$cmd" -E '^[[:space:]]*([^[:space:];&|]*/)?secret-grant[[:space:]]+--(list|sweep|revoke)([[:space:]]|$)' || matches "$cmd" -E "$readers"; }; then
     echo '{"decision":"block","reason":"secret-grant is human-only: granting copies a secret out of the main keychain for unattended jobs. The agent may run secret-grant --list, --revoke or --sweep, which only narrow what is granted. Ask the user to run the grant."}'
     exit 2
   fi

@@ -255,7 +255,7 @@ secret-add DEPLOY_KEY
 | `SECRET_UPDATE_INTERVAL` | `86400` | Minimum seconds between background version checks (default once/day). |
 | `SECRET_PROMPT` | _(unset)_ | On a locked keychain: `1` always shows the unlock dialog, even to a job holding a grant; `0` never does. Unset, it shows only when stdin or stderr is a terminal or in an interactive Claude Code session. |
 | `SECRET_GRANT_MAX_HOURS` | `720` | Longest `secret-grant --for` accepted. |
-| `SECRET_GRANT_DAGS_DIR` | `$DAGU_DAGS_DIR` | dagu DAG directory. `secret-grant --to JOB` accepts JOB when `JOB.yaml` is there with no other `name:`, or when another DAG file's top-level `name:` is JOB. It refuses JOB when no DAG matches, or when `JOB.yaml` names a different job. |
+| `SECRET_GRANT_DAGS_DIR` | `$DAGU_DAGS_DIR` | dagu DAG directory. `secret-grant --to JOB` accepts JOB when `JOB.yaml` is there with no other `name:`, or when any DAG file there defines a DAG or sub-DAG named JOB (a check that the name exists; the grant is still served only to a reader whose `DAG_NAME` is JOB). It refuses JOB when no DAG matches, or when `JOB.yaml` names a different job. |
 | `SECRET_RELAY_KEYCHAIN` | `relay.keychain` for `ai.keychain`, else `relay-<name>.keychain` (plus a checksum when the source is a path outside `~/Library/Keychains`) | Keychain that holds relay grants. Its file name must start with `relay`. |
 | `SECRET_RELAY_PWSTORE` | `login.keychain-db` | Keychain that holds the relay keychain's password. |
 | `NO_COLOR` | _(unset)_ | Honored by every command - disables ANSI color in status output. |
@@ -290,7 +290,7 @@ TTY, and with `SECRET_NO_UPDATE_CHECK=1`.
 - **Every fetch is audited.** `secret <NAME>` appends one line to
   `~/.claude/state/secret-fetch.log`: timestamp, name, parent PID, parent command. The value
   is never written. Useful for "what did the agent pull while the cache was open?" A read
-  served from a relay grant adds a second line ending `via=relay to=JOB`, a refused one a line with `refused=relay caller=JOB why=REASON`, and `secret-grant` writes
+  served from a relay grant adds a second line ending `via=relay to=JOB`, a refused one a line with `refused=relay caller=JOB why=REASON` (read this file directly: `secret-audit` shows the gate's audit log, not this one), and `secret-grant` writes
   timestamped `grant=`, `revoke=`, `expired=` and `relay-reset` lines.
 
 ### Known limits - read these

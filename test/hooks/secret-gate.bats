@@ -275,14 +275,14 @@ payload() {
   for c in "se''cret-grant FOO --to job-a --for 1h" "\"secret-grant\" FOO" "secret\\-grant FOO" "secret-{grant,decoy} FOO" "/x/bin/secret-{grant,x} FOO" "\$'secret-grant' FOO" \
            "secret-gr*nt FOO" "se''cret-rm FOO" "secret-\$(echo grant) FOO" "secret-gran\$'t' FOO" "{secret-grant,} FOO" \
            "{secret-grant,FOO,--to,job-a}" "secret-grant\${IFS}FOO" "secret-gr\${a}ant FOO" "secret-gr\`\`ant FOO" \
-           "cat x =(secret-grant FOO --to job-a)" "bash <<<'secret-grant FOO --to job-a'" "bash <<<'secret-rm FOO'" "bash <<<secret-grant FOO" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "s=secret; \"\$s\"-grant API_KEY --to job-a" "s=secret ; \"\$s\"-rm FOO" "export s=secret
+           "cat x =(secret-grant FOO --to job-a)" "bash <<<'secret-grant FOO --to job-a'" "bash <<<'secret-rm FOO'" "bash <<<secret-grant FOO" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "s=secret; \"\$s\"-grant API_KEY --to job-a" "s=secret ; \"\$s\"-rm FOO" "X=secr; \${X}et-grant FOO --to job-a" "X=secr; \${X}et-rm FOO" "export s=secret
 \"\$s\"-grant FOO --to j" "se\${UNSET_VAR:-}cret-grant FOO" "\$'secret-\\x67rant' FOO" "\$(echo secret)-rm FOO" "\$'secret-grant\\0suffix' API_KEY --to job-a" "\${x}secret-grant FOO --to job-a" "\"\$x\"secret-grant FOO" "\"\$x\"secret-rm FOO" "secret-\\
 grant FOO --to job-a"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
   done
-  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "kubectl get secret app \$APP-config -o yaml" "kubectl get configmap \${APP}-config" "kubectl get secrets -o name | grep \${APP}-config" "kubectl create secret generic db --from-literal=DB_SECRET=x -n \$APP-config" "cp app.conf \$HOME-config.bak" "aws secretsmanager get-secret-value --secret-id \$ENV-config" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list"; do
+  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "kubectl get secret app \$APP-config -o yaml" "kubectl get configmap \${APP}-config" "kubectl get secrets -o name | grep \${APP}-config" "kubectl create secret generic db --from-literal=DB_SECRET=x -n \$APP-config" "cp app.conf \$HOME-config.bak" "aws secretsmanager get-secret-value --secret-id \$ENV-config" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list" "~/.local/bin/secret-grant --list" "/x/bin/secret-grant --sweep"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }
