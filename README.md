@@ -72,6 +72,8 @@ To upgrade later, run `secret-upgrade` for the newest release or `secret-upgrade
 | Set up the keychain (first run) | `secret-init` |
 | Change the autolock duration | `secret-config <duration>` |
 | Show the current autolock duration | `secret-config --show` |
+| Let one scheduled job read named secrets while the keychain is locked | `secret-grant NAME --to JOB --for 24h` |
+| See, revoke or clean up those grants | `secret-grant --list`, `--revoke NAME [--to JOB]`, `--sweep` |
 | Upgrade to the latest version | `secret-upgrade` |
 
 That's the entire surface. Everything below is just recipes for the middle column.
@@ -187,6 +189,32 @@ Every `secret <NAME>` fetch is also appended to
 the value**). The append is best-effort; a failed log write never breaks the
 fetch.
 
+### …let a scheduled job read a secret while the keychain is locked?
+
+A locked keychain answers a read with an unlock dialog, and a scheduled job waits on it until someone clicks. Grant that one job the names it needs instead. A grant names the [dagu](https://github.com/dagu-org/dagu) job it is for; there is no grant for every job.
+
+```sh
+secret-grant LINEAR_API_KEY --to job-linear-sync --for 7d   # reads the main keychain (unlock it if asked)
+secret-grant --list                                         # name, job and expiry, never values
+secret-grant --revoke LINEAR_API_KEY --to job-linear-sync   # one job's grant; without --to, every job's
+secret-grant --revoke --to job-linear-sync                  # every grant to one job; or --revoke --all
+```
+
+How it works:
+
+- A grant copies each value into a second keychain, `relay.keychain`: one item per secret and job, with the job and expiry in the item comment. It holds nothing else.
+- Only the named job gets it. `secret` serves a grant when `DAG_NAME` (which dagu sets for every step) names its job and a `dagu` process is among the reader's ancestors. Any other caller with no person to answer - another job, headless `claude -p`, a shell that only sets `DAG_NAME` - exits 75, and the refusal is logged with the caller and the reason. A hook or tool run by an interactive Claude Code session inherits its `CLAUDE_CODE_ENTRYPOINT`, so it counts as a person and gets the dialog. `--to` must be a DAG in `SECRET_GRANT_DAGS_DIR` (or `DAGU_DAGS_DIR`) when either is set.
+- `relay.keychain` has a random password, kept in your login keychain and readable by `/usr/bin/security` without a dialog while you are logged in. Your main keychain's password is never stored anywhere.
+- When the main keychain is locked, `secret NAME` serves the calling job's live grant from `relay.keychain`, unlocking it if needed, and logs `via=relay to=JOB` in the audit log. Without a grant it exits 75 at once instead of opening a dialog - unless a person may be there to answer: stdin or stderr is a terminal, or an interactive Claude Code session (any `CLAUDE_CODE_ENTRYPOINT` such as `cli` or `claude-desktop`; headless `claude -p` is `sdk-cli` and fails fast). `SECRET_PROMPT=1` always keeps the dialog, `SECRET_PROMPT=0` never shows it. A Claude Code session started detached, in tmux with nobody watching, still counts as a person: set `SECRET_PROMPT=0` in its environment. Reading the lock state needs `python3` with the Command Line Tools; without it `secret` reads as before.
+- Every relay read deletes all expired grants first. A grant nobody reads again is removed only by `secret-grant --sweep`, so schedule it hourly from a scheduler running as you, such as a LaunchAgent or a dagu job (a system LaunchDaemon cannot read your login keychain, so its sweep would fail); until then the expired copy stays readable with `security`. Grants last at most 30 days (`SECRET_GRANT_MAX_HOURS`).
+- A grant is a copy: after rotating a secret, grant it again. `secret-grant --reset` removes the relay keychain and its password item.
+- Granting is human-only in the agent gate; `--list`, `--revoke` and `--sweep` only narrow what is granted, so an agent may run them.
+
+- Each source keychain has its own relay: grants from `ai.keychain` live in `relay.keychain`, grants from `work.keychain` in `relay-work.keychain`, so a reader of one never gets the other's value. `SECRET_RELAY_KEYCHAIN` must name a keychain of its own whose file name starts with `relay`, because `--reset` deletes it.
+- `secret-rm`, `secret-rename` and `secret-rotate` do not touch grants: a removed or rotated secret stays readable from the relay until its grant expires. Revoke it too (`secret-grant --revoke NAME`), and grant the new value after a rotation.
+
+What it does not do: it is no wall against other programs running as you. The job check stops accidental cross-job reads, not a job that lies: any dagu step can set `DAG_NAME` to another job's name. The job check is a policy enforced by `secret`, not by macOS: any program running as you can open `relay.keychain` with `security`, just as it can read the main keychain while it is unlocked. What a grant limits is which secrets stay readable while you are away, to which job, and for how long.
+
 ### …upgrade to the latest version?
 
 ```sh
@@ -225,6 +253,11 @@ secret-add DEPLOY_KEY
 | `SECRET_FORCE_REASON` | _(unset)_ | Reason recorded by `secret-config <dur> --force`. If unset and stdin is a TTY, the script prompts; otherwise the log records `unspecified`. |
 | `SECRET_NO_UPDATE_CHECK` | _(unset)_ | Set to `1` to disable the "new version available" notice. Also auto-skipped under `CI` and whenever stderr isn't a TTY. |
 | `SECRET_UPDATE_INTERVAL` | `86400` | Minimum seconds between background version checks (default once/day). |
+| `SECRET_PROMPT` | _(unset)_ | On a locked keychain: `1` always shows the unlock dialog, even to a job holding a grant; `0` never does. Unset, it shows only when stdin or stderr is a terminal or in an interactive Claude Code session. |
+| `SECRET_GRANT_MAX_HOURS` | `720` | Longest `secret-grant --for` accepted. |
+| `SECRET_GRANT_DAGS_DIR` | `$DAGU_DAGS_DIR` | dagu DAG directory. `secret-grant --to JOB` accepts JOB when `JOB.yaml` is there with no other `name:`, or when any DAG file there defines a DAG or sub-DAG named JOB (a check that the name exists; the grant is still served only to a reader whose `DAG_NAME` is JOB). It refuses JOB when no DAG matches, or when `JOB.yaml` names a different job. |
+| `SECRET_RELAY_KEYCHAIN` | `relay.keychain` for `ai.keychain`, else `relay-<name>.keychain` (plus a checksum when the source is a path outside `~/Library/Keychains`) | Keychain that holds relay grants. Its file name must start with `relay`. |
+| `SECRET_RELAY_PWSTORE` | `login.keychain-db` | Keychain that holds the relay keychain's password. |
 | `NO_COLOR` | _(unset)_ | Honored by every command - disables ANSI color in status output. |
 
 ### Update notices
@@ -249,12 +282,16 @@ TTY, and with `SECRET_NO_UPDATE_CHECK=1`.
   `secret-paste` for crown jewels.)
 - **Isolated.** A dedicated keychain (`ai.keychain`) with its own password, separate from your
   login keychain, so a script that reads secrets can't silently reach everything you own.
-- **Auto re-locks.** After the configured timeout of idle time, or on sleep - macOS prompts
-  to unlock on the next read. Default is 5 minutes; `secret-config` adjusts it within a 15m
+- **Auto re-locks.** After the configured timeout of idle time, or on sleep. The next read
+  prompts to unlock when a person may be there to answer: stdin or stderr is a terminal, an interactive
+  Claude Code session, or `SECRET_PROMPT=1`. Any other read serves the calling dagu job's live
+  `secret-grant` grant or exits 75 at once. Default is 5 minutes; `secret-config` adjusts it within a 15m
   cap (up to 4h with `--force`, logged with a reason).
 - **Every fetch is audited.** `secret <NAME>` appends one line to
   `~/.claude/state/secret-fetch.log`: timestamp, name, parent PID, parent command. The value
-  is never written. Useful for "what did the agent pull while the cache was open?"
+  is never written. Useful for "what did the agent pull while the cache was open?" A read
+  served from a relay grant adds a second line ending `via=relay to=JOB`, a refused one a line with `refused=relay caller=JOB why=REASON` (read this file directly: `secret-audit` shows the gate's audit log, not this one), and `secret-grant` writes
+  timestamped `grant=`, `revoke=`, `expired=` and `relay-reset` lines.
 
 ### Known limits - read these
 

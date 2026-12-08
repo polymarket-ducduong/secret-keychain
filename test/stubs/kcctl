@@ -1,0 +1,17 @@
+#!/bin/bash
+# Hermetic stand-in for lib/kcctl.py (SECRET_KCCTL). The main keychain reports $KCCTL_MAIN
+# (default unlocked). The relay and its password store exist only when $KCCTL_RELAY and
+# $KCCTL_PWSTORE name their state; unlock always fails, so a locked relay stays locked.
+set -eu
+src="${SECRET_KEYCHAIN:-ai.keychain}"; src="${src##*/}"; src="${src%-db}"; src="${src%.keychain}"
+if [ "$src" = ai ]; then relay=relay.keychain; else relay="relay-$src.keychain"; fi
+case "${1:-}" in
+  status)
+    case "${2:-}" in
+      "${SECRET_KEYCHAIN:-}") echo "${KCCTL_MAIN:-unlocked}" ;;
+      "${SECRET_RELAY_KEYCHAIN:-$relay}") [ -n "${KCCTL_RELAY:-}" ] || exit 2; echo "$KCCTL_RELAY" ;;
+      "${SECRET_RELAY_PWSTORE:-login.keychain-db}") [ -n "${KCCTL_PWSTORE:-}" ] || exit 2; echo "$KCCTL_PWSTORE" ;;
+      *) exit 2 ;;
+    esac ;;
+  *) exit 1 ;;
+esac

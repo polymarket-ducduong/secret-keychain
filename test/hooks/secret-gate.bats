@@ -19,7 +19,7 @@ payload() {
   payload "secret-add FOO"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
 }
 
 @test "blocks secret-rm and secret-paste" {
@@ -35,28 +35,28 @@ payload() {
   payload "secret-upgrade"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
 }
 
 @test "blocks secret-rename (agent must not move a secret between names)" {
   payload "secret-rename OLD_NAME NEW_NAME"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
 }
 
 @test "blocks secret-rename when chained after another command" {
   payload "echo hi && secret-rename A B"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
 }
 
 @test "blocks a human-only command called by path" {
   payload "~/.local/bin/secret-add-file --delete-source NAME FILE"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
   payload "/opt/secret-keychain/bin/secret-rm FOO"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
@@ -101,8 +101,8 @@ payload() {
   payload "echo hello"
   PATH="$BATS_TEST_TMPDIR/bin:$PATH" run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 0 ]
-  [[ "$output" == *'"permissionDecision":"ask"'* ]]
-  [[ "$output" == *"grep failed"* ]]
+  [[ "$output" == *'"permissionDecision":"ask"'* ]] || false
+  [[ "$output" == *"grep failed"* ]] || false
 }
 
 @test "allows reading a human-only command's source by path" {
@@ -133,18 +133,18 @@ payload() {
   payload "secret-add-file --base64 --delete-source shared/test input.pem"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
   payload "echo ready && secret-add-file shared/test input.pem"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
 }
 
 @test "blocks secret-config (agent must not change cache duration)" {
   payload "secret-config 1h --force"
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"human-only"* ]]
+  [[ "$output" == *"human-only"* ]] || false
 }
 
 @test "allows secret read and secret-list" {
@@ -166,7 +166,7 @@ payload() {
   payload 'curl -H "Authorization: Bearer ghp_0123456789012345678901234567890123" x'
   run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"Inline secret detected"* ]]
+  [[ "$output" == *"Inline secret detected"* ]] || false
 }
 
 @test "BYPASS_SECRET_GATE=1 allows everything" {
@@ -232,8 +232,8 @@ payload() {
   done
   run bash -c "PATH='$BATS_TEST_TMPDIR/pathsbx' bash '$GATE' </dev/null 2>/dev/null"
   [ "$status" -eq 0 ]
-  [[ "$output" == *'"permissionDecision":"ask"'* ]]
-  [[ "$output" == *"jq is not on PATH"* ]]
+  [[ "$output" == *'"permissionDecision":"ask"'* ]] || false
+  [[ "$output" == *"jq is not on PATH"* ]] || false
 }
 
 @test "a crash part-way through -> ask, never a silent allow" {
@@ -248,8 +248,8 @@ payload() {
   chmod +x "$BATS_TEST_TMPDIR/pathsbx/jq"
   run bash -c "PATH='$BATS_TEST_TMPDIR/pathsbx' bash '$GATE' < '$BATS_TEST_TMPDIR/p.json' 2>/dev/null"
   [ "$status" -eq 0 ]
-  [[ "$output" == *'"permissionDecision":"ask"'* ]]
-  [[ "$output" == *"exit 5"* ]]
+  [[ "$output" == *'"permissionDecision":"ask"'* ]] || false
+  [[ "$output" == *"exit 5"* ]] || false
 }
 
 @test "BYPASS_SECRET_GATE=1 still skips the gate when jq is missing" {
@@ -258,4 +258,49 @@ payload() {
   run bash -c "BYPASS_SECRET_GATE=1 PATH='$BATS_TEST_TMPDIR/pathsbx' bash '$GATE' </dev/null"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "blocks granting: secret-grant NAME, by path, chained, and behind a launcher" {
+  for c in "secret-grant FOO" "secret-grant FOO --for 7d" "secret-grant FOO --to job-a --for 7d" "secret-grant --to job-a FOO" "/x/bin/secret-grant FOO" "env secret-grant FOO" \
+           "SECRET-GRANT FOO" "secret-grant --list; secret-grant FOO" "secret-grant --list \$(secret-grant FOO)" \
+           "bash bin/secret-grant FOO" "cat bin/secret-grant | bash"; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+    [[ "$output" == *"secret-grant is human-only"* ]] || false
+  done
+}
+
+@test "blocks a grant hidden by quoting, escaping or brace expansion" {
+  for c in "se''cret-grant FOO --to job-a --for 1h" "\"secret-grant\" FOO" "secret\\-grant FOO" "secret-{grant,decoy} FOO" "/x/bin/secret-{grant,x} FOO" "\$'secret-grant' FOO" \
+           "secret-gr*nt FOO" "se''cret-rm FOO" "secret-\$(echo grant) FOO" "secret-gran\$'t' FOO" "{secret-grant,} FOO" \
+           "{secret-grant,FOO,--to,job-a}" "secret-grant\${IFS}FOO" "secret-gr\${a}ant FOO" "secret-gr\`\`ant FOO" \
+           "cat x =(secret-grant FOO --to job-a)" "bash <<<'secret-grant FOO --to job-a'" "bash <<<'secret-rm FOO'" "bash <<<secret-grant FOO" "\$'secret-gr\\x61nt' FOO" "\$'\\163ecret-grant' FOO" "\$'\\563ecret-grant' API_KEY --to job-a" "s=secret; \"\$s\"-grant API_KEY --to job-a" "s=secret ; \"\$s\"-rm FOO" "X=secr; \${X}et-grant FOO --to job-a" "X=secr; \${X}et-rm FOO" "export s=secret
+\"\$s\"-grant FOO --to j" "se\${UNSET_VAR:-}cret-grant FOO" "\$'secret-\\x67rant' FOO" "\$(echo secret)-rm FOO" "\$'secret-grant\\0suffix' API_KEY --to job-a" "\${x}secret-grant FOO --to job-a" "\"\$x\"secret-grant FOO" "\"\$x\"secret-rm FOO" "secret-\\
+grant FOO --to job-a"; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
+  done
+  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "kubectl get secret app \$APP-config -o yaml" "kubectl get configmap \${APP}-config" "kubectl get secrets -o name | grep \${APP}-config" "kubectl create secret generic db --from-literal=DB_SECRET=x -n \$APP-config" "cp app.conf \$HOME-config.bak" "aws secretsmanager get-secret-value --secret-id \$ENV-config" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list" "~/.local/bin/secret-grant --list" "/x/bin/secret-grant --sweep"; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }
+  done
+}
+
+@test "a shell-built secret- name says why it was blocked" {
+  payload "find bin -name 'secret-*'"
+  run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+  [ "$status" -eq 2 ] || false
+  [[ "$output" == *"built by the shell"* ]] || false
+}
+
+@test "allows the narrowing secret-grant calls and reading its source" {
+  for c in "secret-grant --list" "secret-grant --revoke FOO" "secret-grant --revoke FOO --to job-a" "secret-grant --revoke --all" "secret-grant --sweep" \
+           "cat bin/secret-grant" "grep -n relay bin/secret-grant"; do
+    payload "$c"
+    run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
+    [ "$status" -eq 0 ] && [ -z "$output" ] || { echo "not allowed: $c ($output)"; return 1; }
+  done
 }

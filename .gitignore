@@ -1,3 +1,5 @@
 .DS_Store
 .agent/
 .codex/
+.claude/journal/
+.claude/previews/

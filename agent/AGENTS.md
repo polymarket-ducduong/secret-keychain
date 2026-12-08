@@ -30,6 +30,8 @@ If a secret is missing, **ask the human to add it** - do not run `secret-add`.
 | `secret-add` / `secret-add-file` / `secret-paste` / `secret-rm` / `secret-rename` | ❌ no - human only |
 | `secret-config` (set autolock duration) | ❌ no - human only |
 | `secret-upgrade` (self-modify tooling) | ❌ no - human only |
+| `secret-grant NAME --to JOB` (copy a secret out for one dagu job) | ❌ no - human only |
+| `secret-grant --list` / `--revoke [--to JOB]` / `--sweep` (only narrow what is granted) | ✅ yes |
 | `echo`/`cat`/`tee` a secret value, or write it into a file | ❌ no |
 
 **Why `secret-config` is human-only.** Bumping the autolock from 5m to 1h
@@ -42,7 +44,17 @@ human to set it - the change is one line and they will see the prompt.
 `~/.claude/state/secret-fetch.log` (name, parent PID, parent command - never
 the value). The human can review which secrets were fetched during a session,
 even when the cache was open. Treat this as the audit trail behind your
-ergonomics: longer caches don't hide your fetches.
+ergonomics: longer caches don't hide your fetches. A read served from a relay
+grant adds a `via=relay to=JOB` line, a refused one `refused=relay`, and `secret-grant` logs `grant=`, `revoke=`,
+`expired=` and `relay-reset` lines with their time.
+
+**When the keychain is locked.** A headless run (`claude -p`, cron, launchd) does
+not get an unlock dialog: `secret NAME` reads a live relay grant only when it runs
+inside the dagu job the human granted it to, and otherwise exits 75 at once with a
+hint. Report that and ask the human to grant the name to that job
+(`secret-grant NAME --to <dag-name> --for 24h`) - never try to unlock the keychain
+yourself, and never ask for a grant to a job the secret is not for. An interactive Claude Code session (terminal, desktop or IDE - any `CLAUDE_CODE_ENTRYPOINT` but `sdk-*`) still
+gets the dialog for the person at the desk.
 
 ## What's enforced vs. what's etiquette
 
@@ -50,9 +62,11 @@ Three layers back the rules above, installed from this directory:
 
 - **`permissions.deny`** (in `settings.snippet.json`) - a hard wall: the agent
   cannot run `secret-add` / `secret-add-file` / `secret-paste` / `secret-rm` / `secret-rename` / `secret-upgrade` /
-  `secret-config` at all.
-- **`hooks/secret-gate.sh`** (PreToolUse on Bash) - blocks the mutation and
-  cache-duration commands with an explanatory message, and blocks commands
+  `secret-config` at all. `secret-grant` is not on it: a deny rule would also
+  block `--list`, `--revoke` and `--sweep`, which the agent may run, so granting
+  is held by the hook alone.
+- **`hooks/secret-gate.sh`** (PreToolUse on Bash) - blocks the mutation,
+  cache-duration and granting commands with an explanatory message, and blocks commands
   containing an inline secret-shaped string, steering you to `$(secret NAME)`.
 - **`hooks/secret-gate-write.sh`** (PreToolUse on Edit | Write | MultiEdit) -
   blocks file writes whose content carries a secret-shaped value. Closes the
@@ -89,5 +103,5 @@ waits for your approval.
 
 The `$(secret NAME)`-only discipline is agent-neutral. Any agent that supports
 pre-execution command hooks or a command allow/deny list can reproduce the two
-layers: deny `secret-add`/`secret-add-file`/`secret-paste`/`secret-rm`/`secret-rename`, allow `secret`/`secret-list`,
+layers: deny `secret-add`/`secret-add-file`/`secret-paste`/`secret-rm`/`secret-rename`/`secret-rotate`/`secret-load`/`secret-config`/`secret-upgrade` and granting (`secret-grant NAME --to JOB`), allow `secret`/`secret-list` and `secret-grant --list`/`--revoke`/`--sweep`,
 and reject commands carrying inline secret-shaped strings.
