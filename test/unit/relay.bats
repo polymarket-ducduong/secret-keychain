@@ -47,3 +47,11 @@ teardown() { teardown_secret_env; }
   KCCTL_MAIN=locked CLAUDE_CODE_ENTRYPOINT=cli SECRET_PROMPT=0 run secret API_KEY < /dev/null
   [ "$status" -eq 75 ]
 }
+
+@test "granting without python3 says so instead of blaming a locked keychain" {
+  printf '#!/bin/bash\nexit 127\n' > "$BATS_TEST_TMPDIR/nopy"; chmod +x "$BATS_TEST_TMPDIR/nopy"
+  SECRET_KCCTL="$BATS_TEST_TMPDIR/nopy" run "$REPO/bin/secret-grant" --list
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"needs python3"* ]]
+  [[ "$output" != *"is locked"* ]]
+}
