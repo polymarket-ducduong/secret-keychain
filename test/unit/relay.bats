@@ -74,3 +74,29 @@ teardown() { teardown_secret_env; }
   run "$REPO/bin/secret-grant" --bogus
   [ "$status" -eq 64 ]
 }
+
+@test "a relay that exists but cannot be opened is never reported as having no grants" {
+  for cmd in --list "--revoke API_KEY" "--revoke --all" --sweep; do
+    # shellcheck disable=SC2086
+    KCCTL_RELAY=locked KCCTL_PWSTORE=locked run "$REPO/bin/secret-grant" $cmd
+    [ "$status" -eq 75 ] || { echo "$cmd -> $status: $output"; false; }
+    [[ "$output" == *"is locked - unlock it and retry"* ]]
+    [[ "$output" != *"no grants"* ]]
+  done
+  KCCTL_RELAY=locked KCCTL_PWSTORE=unlocked run "$REPO/bin/secret-grant" --revoke API_KEY
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"cannot be opened from its item"* ]]
+}
+
+@test "no relay at all: list, revoke and sweep report nothing to do and succeed" {
+  run "$REPO/bin/secret-grant" --list;           [ "$status" -eq 0 ]; [[ "$output" == *"no grants"* ]]
+  run "$REPO/bin/secret-grant" --revoke --all;   [ "$status" -eq 0 ]; [[ "$output" == *"no grants to revoke"* ]]
+  run "$REPO/bin/secret-grant" --sweep;          [ "$status" -eq 0 ]
+}
+
+@test "--help prints the header comment and no code" {
+  run "$REPO/bin/secret-grant" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"secret-grant --sweep"* ]]
+  [[ "$output" != *"set -euo"* ]]
+}
