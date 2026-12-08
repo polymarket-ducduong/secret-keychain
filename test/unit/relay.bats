@@ -125,6 +125,37 @@ teardown() { teardown_secret_env; }
   [[ "$output" == *"no DAG child"* ]] || false
 }
 
+@test "each source keychain has its own relay and unlock item" {
+  run bash -c '. "$1/lib/relay.sh"; echo "$relay_kc $relay_pw_service"' _ "$REPO"
+  [ "$output" = "relay-test.keychain secret-keychain-relay:relay-test.keychain" ] || false
+  run env SECRET_KEYCHAIN=ai.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc $relay_pw_service"' _ "$REPO"
+  [ "$output" = "relay.keychain secret-keychain-relay" ] || false
+  run env SECRET_KEYCHAIN=work.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
+  [ "$output" = "relay-work.keychain" ] || false
+}
+
+@test "the relay may not be the source, login or password-store keychain" {
+  for kc in test.keychain login.keychain-db /Users/x/Library/Keychains/login.keychain-db; do
+    SECRET_RELAY_KEYCHAIN="$kc" run "$REPO/bin/secret-grant" --list
+    [ "$status" -eq 64 ] || { echo "accepted $kc"; return 1; }
+  done
+}
+
+@test "a granted name is letters, digits and . _ - only; a DAG name may start with _" {
+  touch "$BATS_TEST_TMPDIR/_nightly.yaml"
+  for n in "TEAM TOKEN" 'API*' '-x'; do
+    SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" "$n" --to _nightly --for 1h
+    [ "$status" -eq 64 ] || { echo "accepted $n"; return 1; }
+  done
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to _nightly --for 1h
+  [[ "$output" != *"--to takes"* ]] || false
+}
+
+@test "sourcing the relay library turns tracing off" {
+  run bash -xc '. "$1/lib/relay.sh"; x=TRACE_ME_NOT' _ "$REPO"
+  [[ "$output" != *TRACE_ME_NOT* ]] || false
+}
+
 @test "--for reads digits as base 10, never octal" {
   touch "$BATS_TEST_TMPDIR/job-a.yaml"
   SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" SECRET_GRANT_MAX_HOURS=200 run "$REPO/bin/secret-grant" API_KEY --to job-a --for 010d

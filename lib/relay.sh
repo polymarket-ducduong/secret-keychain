@@ -14,15 +14,27 @@
 # A grant names the one dagu job it is for, and the reader serves it only to that job: DAG_NAME
 # must match and a dagu process must be among the reader's ancestors (relay_caller). That is a
 # policy check, not an OS boundary - any process running as you can still open relay with
-# /usr/bin/security - so it keeps every other job, hook and headless session off a grant.
+# /usr/bin/security - so it keeps every other job, hook and headless session off a grant. It stops
+# accidental cross-job reads; it cannot isolate a job that lies, since any dagu step can set
+# DAG_NAME to another job's name, and any process can be named dagu.
 #
 # Env: SECRET_RELAY_KEYCHAIN (default relay.keychain), SECRET_RELAY_PWSTORE (default
 #      login.keychain-db), SECRET_KCCTL (a stand-in for lib/kcctl.py, for tests).
 
+# Tracing would print the relay password and granted values: keep it off whatever the caller set
+# (bash -x, or an exported SHELLOPTS).
+{ set +x; } 2>/dev/null
+
 account="${account:-$(id -un)}"
-relay_kc="${SECRET_RELAY_KEYCHAIN:-relay.keychain}"
+# One relay per source keychain, each with its own unlock item: a grant from work.keychain is never
+# served to a reader of personal.keychain. ai.keychain keeps the plain names.
+__relay_src="${keychain:-${SECRET_KEYCHAIN:-ai.keychain}}"
+__relay_src="${__relay_src##*/}"; __relay_src="${__relay_src%-db}"; __relay_src="${__relay_src%.keychain}"
+if [ "$__relay_src" = ai ]; then __relay_default=relay.keychain; else __relay_default="relay-$__relay_src.keychain"; fi
+relay_kc="${SECRET_RELAY_KEYCHAIN:-$__relay_default}"
 relay_pwstore="${SECRET_RELAY_PWSTORE:-login.keychain-db}"
-relay_pw_service="secret-keychain-relay"
+if [ "${relay_kc##*/}" = relay.keychain ]; then relay_pw_service="secret-keychain-relay"
+else relay_pw_service="secret-keychain-relay:${relay_kc##*/}"; fi
 __relay_lib="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # kcctl status|unlock|create <keychain>: see lib/kcctl.py.
@@ -39,10 +51,19 @@ kcctl() {
 # reaches argv, where any process could read it.
 sec_q() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }
 
+# relay_kc_ok: the relay is a keychain of its own - never the source keychain, the login keychain or
+# the password store - because --reset deletes it and a sweep deletes items from it.
+relay_kc_ok() {
+  local b="${relay_kc##*/}" p="${relay_pwstore##*/}"
+  b="${b%-db}"; b="${b%.keychain}"; p="${p%-db}"; p="${p%.keychain}"
+  [ -n "$b" ] && [ "$b" != "$__relay_src" ] && [ "$b" != login ] && [ "$b" != "$p" ] && [ "$b" != System ]
+}
+
 # relay_unlock: 0 when relay is open (unlocking it if needed), 1 when it cannot be opened
 # without a person - missing, or the login keychain is locked. Never shows a dialog.
 relay_unlock() {
   local st pw
+  relay_kc_ok || return 1
   st="$(kcctl status "$relay_kc" 2>/dev/null)" || return 1
   [ "$st" = unlocked ] && return 0
   [ "$(kcctl status "$relay_pwstore" 2>/dev/null)" = unlocked ] || return 1
@@ -54,8 +75,11 @@ relay_unlock() {
 # served, and the next sweep deletes it.
 relay_acct() { if [ "$1" = - ]; then printf '%s' "$account"; else printf 'job:%s' "$1"; fi; }
 
-# relay_job_ok JOB: a dagu DAG name - letters, digits, dot, dash, underscore.
-relay_job_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
+# relay_job_ok JOB: a dagu DAG name - letters, digits, dot, dash, underscore (a leading _ too).
+relay_job_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; }
+
+# relay_name_ok NAME: a secret name that a space-separated listing can carry and no glob expands.
+relay_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; }
 
 # relay_expiry NAME JOB: prints the grant's expiry epoch; 1 if there is no such grant.
 relay_expiry() {
@@ -73,14 +97,18 @@ relay_delete() {
   return "$hit"
 }
 
-# relay_sweep: delete every expired grant; prints "NAME JOB" for each it removed. Relay must be open.
+# relay_sweep: delete every expired grant; prints "NAME JOB" for each it removed, and returns 1 if
+# any expired grant could not be deleted. Relay must be open.
 relay_sweep() {
-  local now n j e
+  local now n j e failed=0
   now="$(date +%s)"
   while read -r n j e; do
-    [ -n "$n" ] && [ "${e:-0}" -le "$now" ] && relay_delete "$n" "$j" && printf '%s %s\n' "$n" "$j"
+    [ -n "$n" ] && [ "${e:-0}" -le "$now" ] || continue
+    # The listing is a snapshot: a grant renewed since then is live again and stays.
+    if [ "$j" != - ]; then e="$(relay_expiry "$n" "$j")" || continue; [ "$e" -le "$now" ] || continue; fi
+    if relay_delete "$n" "$j"; then printf '%s %s\n' "$n" "$j"; else failed=1; fi
   done <<< "$(relay_names || true)"
-  return 0
+  return "$failed"
 }
 
 # relay_get NAME JOB: the value on stdout when JOB holds a live grant of NAME. Every read first
@@ -89,21 +117,23 @@ relay_get() {
   local exp
   relay_job_ok "$2" || return 1
   relay_unlock || return 1
-  relay_sweep >/dev/null
+  relay_sweep >/dev/null || true
   exp="$(relay_expiry "$1" "$2")" || return 1
   [ "$exp" -gt "$(date +%s)" ] || return 1
   security find-generic-password -a "$(relay_acct "$2")" -s "$1" -w "$relay_kc" 2>/dev/null
 }
 
 # relay_names: "NAME JOB EXPIRY_EPOCH" per granted item (JOB "-" for an item that names none).
+# Only items carrying a grant's expires= comment are listed, so list, revoke and sweep never touch
+# anything else a keychain holds.
 relay_names() {
   security dump-keychain "$relay_kc" 2>/dev/null | awk '
-    function out() { if (s != "") print s, (j == "" ? "-" : j), (j == "" ? 0 : e) }   # no job: expired now
-    /^keychain:/ { out(); s = ""; j = ""; e = 0 }
+    function out() { if (s != "" && g) print s, (j == "" ? "-" : j), (j == "" ? 0 : e) }   # no job: expired now
+    /^keychain:/ { out(); s = ""; j = ""; e = 0; g = 0 }
     /"svce"<blob>="/ { s = $0; sub(/.*"svce"<blob>="/, "", s); sub(/"$/, "", s) }
     /"acct"<blob>="job:/ { j = $0; sub(/.*"acct"<blob>="job:/, "", j); sub(/"$/, "", j) }
-    /"icmt"<blob>="expires=/ { e = $0; sub(/.*expires=/, "", e); sub(/[^0-9].*/, "", e) }
-    END { out() }' | grep -v "^$relay_pw_service "
+    /"icmt"<blob>="expires=[0-9]/ { g = 1; e = $0; sub(/.*expires=/, "", e); sub(/[^0-9].*/, "", e) }
+    END { out() }'
 }
 
 # relay_caller: the dagu job this process runs in, or 1. DAG_NAME alone is not enough - it is only

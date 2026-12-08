@@ -97,6 +97,10 @@ printf 'add-generic-password -a "%s" -s LEGACY -j "expires=%s" -w legacy "%s"\n'
 v="$(job_read LEGACY)"; [ -z "$v" ] && ok "a job-less item is not served" || bad "legacy served"
 secret-grant --sweep >/dev/null 2>&1
 security find-generic-password -a "$(id -un)" -s LEGACY "$RELAY" >/dev/null 2>&1 && bad "legacy item survived --sweep" || ok "--sweep deletes a job-less item"
+printf 'add-generic-password -a "%s" -s UNTAGGED -w keep "%s"\n' "$(id -un)" "$RELAY" | security -i >/dev/null
+secret-grant --sweep >/dev/null 2>&1
+security find-generic-password -a "$(id -un)" -s UNTAGGED "$RELAY" >/dev/null 2>&1 && ok "--sweep leaves an item that is not a grant" || bad "--sweep deleted an untagged item"
+secret-grant --list 2>&1 | grep -q UNTAGGED && bad "--list shows an untagged item" || ok "--list shows grants only"
 
 echo "== main unlocked: the normal path is unchanged =="
 security unlock-keychain -p main-pw "$MAIN"

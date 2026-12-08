@@ -210,7 +210,10 @@ How it works:
 - A grant is a copy: after rotating a secret, grant it again. `secret-grant --reset` removes the relay keychain and its password item.
 - Granting is human-only in the agent gate; `--list`, `--revoke` and `--sweep` only narrow what is granted, so an agent may run them.
 
-What it does not do: it is no wall against other programs running as you. The job check is a policy enforced by `secret`, not by macOS: any program running as you can open `relay.keychain` with `security`, just as it can read the main keychain while it is unlocked. What a grant limits is which secrets stay readable while you are away, to which job, and for how long.
+- Each source keychain has its own relay: grants from `ai.keychain` live in `relay.keychain`, grants from `work.keychain` in `relay-work.keychain`, so a reader of one never gets the other's value. `SECRET_RELAY_KEYCHAIN` may not name the source, login or password-store keychain.
+- `secret-rm`, `secret-rename` and `secret-rotate` do not touch grants: a removed or rotated secret stays readable from the relay until its grant expires. Revoke it too (`secret-grant --revoke NAME`), and grant the new value after a rotation.
+
+What it does not do: it is no wall against other programs running as you. The job check stops accidental cross-job reads, not a job that lies: any dagu step can set `DAG_NAME` to another job's name. The job check is a policy enforced by `secret`, not by macOS: any program running as you can open `relay.keychain` with `security`, just as it can read the main keychain while it is unlocked. What a grant limits is which secrets stay readable while you are away, to which job, and for how long.
 
 ### …upgrade to the latest version?
 
