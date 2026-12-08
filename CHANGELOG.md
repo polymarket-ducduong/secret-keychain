@@ -10,7 +10,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `lib/kcctl.py`: reads a keychain's lock state and unlocks or creates one through the Security framework, with the password on stdin rather than in argv.
 
 ### Changed
-- `secret` no longer waits on an unlock dialog when no person is there. On a locked keychain with no relay grant it exits 75 at once with a hint, unless stdin is a terminal or the caller is an interactive Claude Code session (`CLAUDE_CODE_ENTRYPOINT=cli`). `SECRET_PROMPT=1` always restores the dialog and `SECRET_PROMPT=0` never shows it.
+- `secret` no longer waits on an unlock dialog when no person is there. On a locked keychain with no relay grant it exits 75 at once with a hint, unless stdin is a terminal or the caller is an interactive Claude Code session (any `CLAUDE_CODE_ENTRYPOINT` but `sdk-*`). `SECRET_PROMPT=1` always restores the dialog and `SECRET_PROMPT=0` never shows it.
 
 ### Fixed
 - `secret-gate.sh` and `secret-gate-write.sh` no longer let a call through when they

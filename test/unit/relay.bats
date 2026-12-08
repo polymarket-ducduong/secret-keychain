@@ -55,3 +55,22 @@ teardown() { teardown_secret_env; }
   [[ "$output" == *"needs python3"* ]]
   [[ "$output" != *"is locked"* ]]
 }
+
+@test "locked keychain in a Claude desktop session: the dialog stays" {
+  KCCTL_MAIN=locked CLAUDE_CODE_ENTRYPOINT=claude-desktop run secret API_KEY < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "s3cr3t" ]
+}
+
+@test "secret-grant --for parses before or after the names, and refuses a missing value" {
+  run "$REPO/bin/secret-grant" --for 7d API_KEY
+  [[ "$output" != *"unknown option"* ]]
+  run "$REPO/bin/secret-grant" API_KEY --for
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--for needs a duration"* ]]
+  run "$REPO/bin/secret-grant" --for 7d
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"name at least one secret"* ]]
+  run "$REPO/bin/secret-grant" --bogus
+  [ "$status" -eq 64 ]
+}

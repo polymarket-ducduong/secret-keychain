@@ -52,7 +52,7 @@ grant adds a `via=relay` line, and `secret-grant` logs `grant=`, `revoke=`,
 not get an unlock dialog: `secret NAME` reads a live relay grant if the human made
 one, and otherwise exits 75 at once with a hint. Report that and ask the human to
 grant the name (`secret-grant NAME --for 24h`) - never try to unlock the keychain
-yourself. An interactive Claude Code session (`CLAUDE_CODE_ENTRYPOINT=cli`) still
+yourself. An interactive Claude Code session (terminal, desktop or IDE - any `CLAUDE_CODE_ENTRYPOINT` but `sdk-*`) still
 gets the dialog for the person at the desk.
 
 ## What's enforced vs. what's etiquette
