@@ -60,9 +60,13 @@ cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty')"
 [ -z "$cmd" ] && exit 0
 
 # Quotes and backslashes are gone before bash runs a word (se''cret-x, "secret"-x, secret\-x all
-# run the same program), so step 1 matches a copy without them. $ starts a word too ($'...').
+# run the same program), and a backslash-newline joins two lines into one word, so step 1 matches
+# a copy with the joins made and quotes and backslashes removed. $ starts a word too ($'...').
 cmd_raw="$cmd"
-cmd="$(printf '%s' "$cmd" | tr -d "'\"\\\\")"
+cmd="$(printf '%s' "$cmd" | perl -0pe 's/\\\n//g; s/[\x27"\\]//g')"
+# A chain runs a second command: ; & | ` < > $( and zsh's =( process substitution.
+chain='[;&|`<>]|\$\(|=\('
+
 
 # 1. Block secret mutations and the cache-duration control - storing, removing,
 #    upgrading, and changing the autolock window are the human's job. Letting an
@@ -85,20 +89,21 @@ if matches "$cmd" -iE -e "$bare"; then
   human_only=1
 elif matches "$cmd" -iE "/$names$end"; then
   # grep reads line by line, so a newline is a chain too.
-  if [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E '[;&|`<>]|\$\('; then
+  if [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E "$chain"; then
     human_only=1
   fi
 fi
 # secret-grant copies values out of the main keychain, so granting is human-only too - but its
 # --list, --revoke and --sweep only narrow what is granted, and stay open to one plain call.
-# A brace or glob in a secret- command name expands to a name no pattern here sees
-# (secret-{grant,x} runs the grant), so it is human-only unless one plain reader reads it.
-if [ "$human_only" -eq 0 ] && matches "$cmd" -iE '(^|[^A-Za-z0-9_])secret-[A-Za-z-]*[][{*?]' \
-  && { [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E '[;&|`<>]|\$\('; }; then
+# A secret- name built by the shell - a brace, glob, comma, $ or backtick inside or right after it
+# (secret-{grant,x}, secret-gr${a}ant, secret-$(echo grant), {secret-grant,}, secret-grant${IFS})
+# - is a name no pattern here sees, so it is human-only unless one plain reader reads it.
+if [ "$human_only" -eq 0 ] && matches "$cmd" -iE '(^|[^A-Za-z0-9_])secret-[A-Za-z-]*[][{}*?$`,]|[{,]secret-' \
+  && { [[ "$cmd" == *$'\n'* ]] || ! matches "$cmd" -E "$readers" || matches "$cmd" -E "$chain"; }; then
   human_only=1
 fi
 if [ "$human_only" -eq 0 ] && matches "$cmd" -iE -e '(^|[;&|[:space:](`"'"'"'\\=/$])secret-grant'"$end"; then
-  if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E '[;&|`<>]|\$\(' \
+  if [[ "$cmd" == *$'\n'* ]] || matches "$cmd" -E "$chain" \
     || ! { matches "$cmd" -E '^[[:space:]]*secret-grant[[:space:]]+--(list|sweep|revoke)([[:space:]]|$)' || matches "$cmd" -E "$readers"; }; then
     echo '{"decision":"block","reason":"secret-grant is human-only: granting copies a secret out of the main keychain for unattended jobs. The agent may run secret-grant --list, --revoke or --sweep, which only narrow what is granted. Ask the user to run the grant."}'
     exit 2

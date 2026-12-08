@@ -132,12 +132,18 @@ teardown() { teardown_secret_env; }
   [ "$output" = "relay.keychain secret-keychain-relay" ] || false
   run env SECRET_KEYCHAIN=work.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
   [ "$output" = "relay-work.keychain" ] || false
+  run env SECRET_KEYCHAIN=/work/ai.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
+  a="$output"
+  run env SECRET_KEYCHAIN=/home/ai.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
+  [ "$a" != "$output" ] && [ "$a" != relay.keychain ] || { echo "same relay: $a $output"; false; }
+  run env SECRET_KEYCHAIN="$HOME/Library/Keychains/ai.keychain-db" bash -c '. "$1/lib/relay.sh"; echo "$relay_kc"' _ "$REPO"
+  [ "$output" = relay.keychain ] || false
   run env SECRET_RELAY_KEYCHAIN=/a/relay-x.keychain bash -c '. "$1/lib/relay.sh"; echo "$relay_pw_service"' _ "$REPO"
   [ "$output" = "secret-keychain-relay:/a/relay-x.keychain" ] || false
 }
 
 @test "the relay may not be the source, login or password-store keychain" {
-  for kc in test.keychain login.keychain-db /Users/x/Library/Keychains/login.keychain-db; do
+  for kc in test.keychain login.keychain-db /Users/x/Library/Keychains/login.keychain-db LOGIN.KEYCHAIN-DB Test.Keychain; do
     SECRET_RELAY_KEYCHAIN="$kc" run "$REPO/bin/secret-grant" --list
     [ "$status" -eq 64 ] || { echo "accepted $kc"; return 1; }
   done

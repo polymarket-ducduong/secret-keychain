@@ -28,9 +28,15 @@
 account="${account:-$(id -un)}"
 # One relay per source keychain, each with its own unlock item: a grant from work.keychain is never
 # served to a reader of personal.keychain. ai.keychain keeps the plain names.
-__relay_src="${keychain:-${SECRET_KEYCHAIN:-ai.keychain}}"
-__relay_src="${__relay_src##*/}"; __relay_src="${__relay_src%-db}"; __relay_src="${__relay_src%.keychain}"
-if [ "$__relay_src" = ai ]; then __relay_default=relay.keychain; else __relay_default="relay-$__relay_src.keychain"; fi
+# Names compare lower-cased: macOS file names are case-insensitive. A source given by a path outside
+# ~/Library/Keychains adds a hash of that path, so /work/ai.keychain and /home/ai.keychain differ.
+__relay_raw="${keychain:-${SECRET_KEYCHAIN:-ai.keychain}}"
+__relay_raw="${__relay_raw#"$HOME/Library/Keychains/"}"
+__relay_src="${__relay_raw##*/}"; __relay_src="$(printf '%s' "$__relay_src" | tr '[:upper:]' '[:lower:]')"
+__relay_src="${__relay_src%-db}"; __relay_src="${__relay_src%.keychain}"
+__relay_id="$__relay_src"
+case "$__relay_raw" in */*) __relay_id="$__relay_src-$(printf '%s' "$__relay_raw" | cksum | cut -d' ' -f1)" ;; esac
+if [ "$__relay_id" = ai ]; then __relay_default=relay.keychain; else __relay_default="relay-$__relay_id.keychain"; fi
 relay_kc="${SECRET_RELAY_KEYCHAIN:-$__relay_default}"
 relay_pwstore="${SECRET_RELAY_PWSTORE:-login.keychain-db}"
 # The unlock item is keyed by the relay exactly as named, so two relays never share one.
@@ -55,9 +61,10 @@ sec_q() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }
 # relay_kc_ok: the relay is a keychain of its own - never the source keychain, the login keychain or
 # the password store - because --reset deletes it and a sweep deletes items from it.
 relay_kc_ok() {
-  local b="${relay_kc##*/}" p="${relay_pwstore##*/}"
+  local b p
+  b="$(printf '%s' "${relay_kc##*/}" | tr '[:upper:]' '[:lower:]')"; p="$(printf '%s' "${relay_pwstore##*/}" | tr '[:upper:]' '[:lower:]')"
   b="${b%-db}"; b="${b%.keychain}"; p="${p%-db}"; p="${p%.keychain}"
-  [ -n "$b" ] && [ "$b" != "$__relay_src" ] && [ "$b" != login ] && [ "$b" != "$p" ] && [ "$b" != System ]
+  [ -n "$b" ] && [ "$b" != "$__relay_src" ] && [ "$b" != login ] && [ "$b" != "$p" ] && [ "$b" != system ]
 }
 
 # relay_unlock: 0 when relay is open (unlocking it if needed), 1 when it cannot be opened
@@ -89,26 +96,29 @@ relay_expiry() {
 }
 
 # relay_delete NAME [JOB]: delete that job's grant of NAME, or without JOB every grant of NAME.
+# Returns 1 when there was no such grant, 2 when relay could not be listed.
 relay_delete() {
-  local n j e hit=1
+  local n j e hit=1 names
   if [ $# -ge 2 ]; then security delete-generic-password -a "$(relay_acct "$2")" -s "$1" "$relay_kc" >/dev/null 2>&1; return; fi
+  names="$(relay_names)" || return 2
   while read -r n j e; do
     [ "$n" = "$1" ] && security delete-generic-password -a "$(relay_acct "$j")" -s "$n" "$relay_kc" >/dev/null 2>&1 && hit=0
-  done <<< "$(relay_names || true)"
+  done <<< "$names"
   return "$hit"
 }
 
 # relay_sweep: delete every expired grant; prints "NAME JOB" for each it removed, and returns 1 if
 # any expired grant could not be deleted. Relay must be open.
 relay_sweep() {
-  local now n j e failed=0
+  local now n j e failed=0 names
   now="$(date +%s)"
+  names="$(relay_names)" || return 1
   while read -r n j e; do
     [ -n "$n" ] && [ "${e:-0}" -le "$now" ] || continue
     # The listing is a snapshot: a grant renewed since then is live again and stays.
     if [ "$j" != - ]; then e="$(relay_expiry "$n" "$j")" || continue; [ "$e" -le "$now" ] || continue; fi
     if relay_delete "$n" "$j"; then printf '%s %s\n' "$n" "$j"; else failed=1; fi
-  done <<< "$(relay_names || true)"
+  done <<< "$names"
   return "$failed"
 }
 
@@ -127,8 +137,11 @@ relay_get() {
 # relay_names: "NAME JOB EXPIRY_EPOCH" per granted item (JOB "-" for an item that names none).
 # Only items carrying a grant's expires= comment are listed, so list, revoke and sweep never touch
 # anything else a keychain holds.
+# A dump that fails returns 1 - never an empty list, which would read as "no grants".
 relay_names() {
-  security dump-keychain "$relay_kc" 2>/dev/null | awk '
+  local dump
+  dump="$(security dump-keychain "$relay_kc" 2>/dev/null)" || return 1
+  printf '%s\n' "$dump" | awk '
     function out() { if (s != "" && g) print s, (j == "" ? "-" : j), (j == "" ? 0 : e) }   # no job: expired now
     /^keychain:/ { out(); s = ""; j = ""; e = 0; g = 0 }
     /"svce"<blob>="/ { s = $0; sub(/.*"svce"<blob>="/, "", s); sub(/"$/, "", s) }

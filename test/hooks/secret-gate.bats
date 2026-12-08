@@ -273,12 +273,15 @@ payload() {
 
 @test "blocks a grant hidden by quoting, escaping or brace expansion" {
   for c in "se''cret-grant FOO --to job-a --for 1h" "\"secret-grant\" FOO" "secret\\-grant FOO" "secret-{grant,decoy} FOO" "/x/bin/secret-{grant,x} FOO" "\$'secret-grant' FOO" \
-           "secret-gr*nt FOO" "se''cret-rm FOO"; do
+           "secret-gr*nt FOO" "se''cret-rm FOO" "secret-\$(echo grant) FOO" "secret-gran\$'t' FOO" "{secret-grant,} FOO" \
+           "{secret-grant,FOO,--to,job-a}" "secret-grant\${IFS}FOO" "secret-gr\${a}ant FOO" "secret-gr\`\`ant FOO" \
+           "cat x =(secret-grant FOO --to job-a)" "secret-\\
+grant FOO --to job-a"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
   done
-  for c in "ls bin/secret-*" "secret FOO"; do
+  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "secret-grant --list"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }
