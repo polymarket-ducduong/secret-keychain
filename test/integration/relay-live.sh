@@ -10,6 +10,7 @@ MAIN="sk_relay_main_$$.keychain" STORE="sk_relay_store_$$.keychain" RELAY="sk_re
 export SECRET_KEYCHAIN="$MAIN" SECRET_RELAY_KEYCHAIN="$RELAY" SECRET_RELAY_PWSTORE="$STORE"
 SECRET_STATE_DIR="$(mktemp -d)"; export SECRET_STATE_DIR
 PATH="$REPO/bin:$PATH"
+unset CLAUDE_CODE_ENTRYPOINT SECRET_PROMPT   # run as a job would, even from an agent session
 # shellcheck disable=SC2016  # a literal $ in the value, on purpose
 VALUE='va l"ue\x$y'
 
@@ -40,7 +41,7 @@ grep -q "DEMO via=relay" "$SECRET_STATE_DIR/secret-fetch.log" && ok "audit log s
 
 echo "== no grant: fails at once instead of waiting on a dialog =="
 start=$(date +%s); job_read OTHER; rc=$?; took=$(( $(date +%s) - start ))
-[ "$rc" -eq 75 ] && [ "$took" -lt 5 ] && ok "OTHER exits 75 in ${took}s" || bad "OTHER rc=$rc in ${took}s"
+[ "$rc" -eq 75 ] && [ "$took" -lt 5 ] && ok "OTHER exits 75 in ${took}s (bound: under 5 s)" || bad "OTHER rc=$rc in ${took}s"
 
 echo "== login stand-in locked: relay cannot open, still no dialog =="
 security lock-keychain "$RELAY"; security lock-keychain "$STORE"

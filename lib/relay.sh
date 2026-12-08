@@ -22,8 +22,11 @@ __relay_lib="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # kcctl status|unlock|create <keychain>: see lib/kcctl.py.
 kcctl() {
   if [ -n "${SECRET_KCCTL:-}" ]; then "$SECRET_KCCTL" "$@"; return; fi
-  command -v python3 >/dev/null 2>&1 || return 127
-  python3 -I "$__relay_lib/kcctl.py" "$@"
+  local py
+  py="$(command -v python3)" || return 127
+  # Without the Command Line Tools, /usr/bin/python3 is a stub that opens an install dialog.
+  if [ "$py" = /usr/bin/python3 ] && ! xcode-select -p >/dev/null 2>&1; then return 127; fi
+  "$py" -I "$__relay_lib/kcctl.py" "$@"
 }
 
 # Quote one argument for `security -i`, which reads commands on stdin - so a value never

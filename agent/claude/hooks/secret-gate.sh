@@ -3,8 +3,9 @@
 #
 # Two hard blocks (exit 2):
 #   1. Mutations are human-only: secret-add / secret-paste / secret-rm /
-#      secret-load / secret-rotate. The agent may only READ via $(secret NAME)
-#      or list names with secret-list.
+#      secret-load / secret-rotate, and granting (secret-grant NAME). The agent
+#      may only READ via $(secret NAME), list names with secret-list, and narrow
+#      grants with secret-grant --list / --revoke / --sweep.
 #   2. Inline secret-shaped strings in a command - force the $(secret NAME) form.
 #
 # COVERAGE - this is friction, not a wall:

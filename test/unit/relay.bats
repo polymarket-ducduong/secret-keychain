@@ -3,7 +3,7 @@
 # Relay storage itself needs real keychains: test/integration/relay-live.sh (RUN_LIVE=1).
 load '../helpers/setup'
 
-setup() { setup_secret_env; printf 'API_KEY\ts3cr3t\n' > "$SECRET_STORE"; }
+setup() { setup_secret_env; unset CLAUDE_CODE_ENTRYPOINT SECRET_PROMPT; printf 'API_KEY\ts3cr3t\n' > "$SECRET_STORE"; }
 teardown() { teardown_secret_env; }
 
 @test "unlocked keychain: read as before" {
@@ -30,4 +30,20 @@ teardown() { teardown_secret_env; }
   SECRET_KCCTL=/nonexistent run secret API_KEY < /dev/null
   [ "$status" -eq 0 ]
   [ "$output" = "s3cr3t" ]
+}
+
+@test "locked keychain in an interactive Claude Code session: the dialog stays" {
+  KCCTL_MAIN=locked CLAUDE_CODE_ENTRYPOINT=cli run secret API_KEY < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$output" = "s3cr3t" ]
+}
+
+@test "locked keychain in headless claude -p: exit 75" {
+  KCCTL_MAIN=locked CLAUDE_CODE_ENTRYPOINT=sdk-cli run secret API_KEY < /dev/null
+  [ "$status" -eq 75 ]
+}
+
+@test "SECRET_PROMPT=0 never prompts, even in an interactive session" {
+  KCCTL_MAIN=locked CLAUDE_CODE_ENTRYPOINT=cli SECRET_PROMPT=0 run secret API_KEY < /dev/null
+  [ "$status" -eq 75 ]
 }
