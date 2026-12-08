@@ -89,10 +89,15 @@ relay_job_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; }
 # relay_name_ok NAME: a secret name that a space-separated listing can carry and no glob expands.
 relay_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; }
 
-# relay_expiry NAME JOB: prints the grant's expiry epoch; 1 if there is no such grant.
+# relay_expiry NAME JOB: prints the grant's expiry epoch. Returns 1 when there is no such grant (not
+# found, exit 44, or an item with no expiry) and 2 when the lookup itself failed, so a caller never
+# reads an unreadable relay as "no grant".
 relay_expiry() {
-  security find-generic-password -a "$(relay_acct "$2")" -s "$1" "$relay_kc" 2>/dev/null \
-    | sed -n 's/^ *"icmt"<blob>="expires=\([0-9]*\).*/\1/p' | grep . || return 1
+  local out rc=0
+  out="$(security find-generic-password -a "$(relay_acct "$2")" -s "$1" "$relay_kc" 2>/dev/null)" || rc=$?
+  [ "$rc" -eq 44 ] && return 1
+  [ "$rc" -eq 0 ] || return 2
+  printf '%s\n' "$out" | sed -n 's/^ *"icmt"<blob>="expires=\([0-9]*\).*/\1/p' | grep . || return 1
 }
 
 # relay_delete NAME [JOB]: delete that job's grant of NAME, or without JOB every grant of NAME. Only
@@ -101,7 +106,9 @@ relay_expiry() {
 relay_delete() {
   local n j e hit=1 failed=0 names
   if [ $# -ge 2 ]; then
-    relay_expiry "$1" "$2" >/dev/null || return 1
+    local rc=0
+    relay_expiry "$1" "$2" >/dev/null || rc=$?
+    [ "$rc" -eq 0 ] || return "$rc"
     security delete-generic-password -a "$(relay_acct "$2")" -s "$1" "$relay_kc" >/dev/null 2>&1 || return 3
     return 0
   fi
@@ -117,19 +124,16 @@ relay_delete() {
 # relay_sweep: delete every expired grant; prints "NAME JOB" for each it removed, and returns 1 if
 # any expired grant could not be deleted. Relay must be open.
 relay_sweep() {
-  local now n j e failed=0 names
+  local now n j e rc failed=0 names
   now="$(date +%s)"
   names="$(relay_names)" || return 1
   while read -r n j e; do
     [ -n "$n" ] && [ "${e:-0}" -le "$now" ] || continue
     # The listing is a snapshot: a grant renewed since then is live again and stays.
     if [ "$j" != - ]; then
-      if ! e="$(relay_expiry "$n" "$j")"; then
-        # Gone since the listing (another sweep or a revoke) is fine; an unreadable item is a failure.
-        security find-generic-password -a "$(relay_acct "$j")" -s "$n" "$relay_kc" >/dev/null 2>&1
-        [ $? -eq 44 ] || failed=1
-        continue
-      fi
+      rc=0; e="$(relay_expiry "$n" "$j")" || rc=$?
+      # Gone since the listing (another sweep or a revoke) is fine; an unreadable item is a failure.
+      if [ "$rc" -ne 0 ]; then [ "$rc" -eq 1 ] || failed=1; continue; fi
       [ "$e" -le "$now" ] || continue
     fi
     if relay_delete "$n" "$j"; then printf '%s %s\n' "$n" "$j"; else failed=1; fi

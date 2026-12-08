@@ -187,3 +187,10 @@ teardown() { teardown_secret_env; }
   [ "$status" -eq 75 ]
   [[ "$output" != *"no grants"* ]] || false
 }
+
+@test "a grant lookup that fails is an error, never 'no grant'" {
+  run bash -c 'code=$2; . "$1/lib/relay.sh"; security() { return "$code"; }; relay_delete API_KEY job-a; echo "rc=$?"' _ "$REPO" 51
+  [[ "$output" == *"rc=2"* ]] || false
+  run bash -c 'code=$2; . "$1/lib/relay.sh"; security() { return "$code"; }; relay_delete API_KEY job-a; echo "rc=$?"' _ "$REPO" 44
+  [[ "$output" == *"rc=1"* ]] || false
+}
