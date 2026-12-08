@@ -164,6 +164,15 @@ teardown() { teardown_secret_env; }
   [[ "$output" != *TRACE_ME_NOT* ]] || false
 }
 
+@test "--to refuses a DAG file whose name: field names another job" {
+  printf 'name: linear-sync\nsteps: []\n' > "$BATS_TEST_TMPDIR/nightly.yaml"
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to nightly --for 1h
+  [ "$status" -eq 64 ] || false
+  [[ "$output" == *"--to linear-sync"* ]] || false
+  SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" run "$REPO/bin/secret-grant" API_KEY --to linear-sync --for 1h
+  [[ "$output" != *"no DAG"* ]] || false
+}
+
 @test "--for reads digits as base 10, never octal" {
   touch "$BATS_TEST_TMPDIR/job-a.yaml"
   SECRET_GRANT_DAGS_DIR="$BATS_TEST_TMPDIR" SECRET_GRANT_MAX_HOURS=200 run "$REPO/bin/secret-grant" API_KEY --to job-a --for 010d
