@@ -281,7 +281,7 @@ grant FOO --to job-a"; do
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 2 ] || { echo "not blocked: $c"; return 1; }
   done
-  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list"; do
+  for c in "ls bin/secret-*" "secret FOO" "echo \$(secret FOO)" "kubectl get secret app-secret-\$ENV -o yaml" "kubectl get cm \$APP-config -o yaml" "kubectl get secret app \$APP-config -o yaml" "aws secretsmanager get-secret-value --secret-id \$ENV-config" "curl -d '{\"secret-id\":\"x\"}' https://example.invalid" "secret-grant --list"; do
     payload "$c"
     run bash "$GATE" < "$BATS_TEST_TMPDIR/p.json"
     [ "$status" -eq 0 ] || { echo "not allowed: $c ($output)"; return 1; }
